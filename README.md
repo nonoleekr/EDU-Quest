@@ -1,57 +1,109 @@
 # EduQuest
 
-EduQuest is a **16-bit Cozy Classroom RPG** education quiz platform built with Flutter, Riverpod, `go_router`, Hive, and Supabase. It supports both **Teachers** (authoring quizzes, publishing 6-character join codes, viewing student results & CSV exports) and **Students** (joining teacher quizzes by code, taking timed quizzes with server-side grading, solo offline practice, XP/levels, daily streaks, achievement crests, and global rankings).
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-eduquest--quiz--2026.web.app-3B4CCA?style=for-the-badge&logo=firebase&logoColor=white)](https://eduquest-quiz-2026.web.app)
+[![CI](https://github.com/nonoleekr/EDU-Quest/actions/workflows/ci.yml/badge.svg)](https://github.com/nonoleekr/EDU-Quest/actions/workflows/ci.yml)
+[![Flutter](https://img.shields.io/badge/Flutter-Cross--Platform-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com)
 
-## Features
+A **16-bit Cozy Classroom RPG** education quiz platform built with **Flutter**, **Riverpod**, **go_router**, **Hive**, and **Supabase**. Teachers author and publish quizzes with 6-character join codes and inspect student analytics, while students join teacher quizzes or practice offline by category to earn XP, daily streaks, and pixel achievement crests.
 
-- **Dual Roles (Teacher & Student):**
-  - **Teacher:** Create/edit quizzes (Draft/Published), manage MCQs with duplicate-question prevention, copy join codes, inspect per-question accuracy analytics, and copy CSV gradebooks.
-  - **Student:** Join teacher quizzes via 6-character code (with pre-quiz briefing, Previous/Next navigation, and server-side anti-cheat grading) or practice offline by category.
-- **16-Bit Pixel RPG Visual Design ([docs/DESIGN.md](docs/DESIGN.md)):**
-  - **Daylight Scroll (Light)** default theme + **Dungeon Night (Dark)** mode toggle.
-  - Bundled `Silkscreen` + `Plus Jakarta Sans` typography, custom `CustomPainter` pixel sprites, adaptive Navigation Rail (desktop) / Bottom Nav (mobile), and optional 8-bit synthesized chiptune SFX toggle.
-- **Dual Runtime Modes:**
-  - **Local Demo Mode (zero setup):** Pre-seeded with Demo Teacher, Demo Student, and sample quiz `EDU101`.
-  - **Supabase Cloud Mode:** PostgreSQL + Auth + Row Level Security (RLS) + server-side `get_quiz_for_student` and `submit_quiz_attempt` RPCs (`supabase/migrations/`).
+> **Try it live:** https://eduquest-quiz-2026.web.app
 
-## Architecture
+![EduQuest Student Quest Board](docs/screenshots/student-dashboard.png)
+
+---
+
+## Screenshots
+
+| Role-Based Auth (Cloud Mode) | Active Battle Quiz & Explanations |
+| :---: | :---: |
+| ![Auth Screen](docs/screenshots/auth-screen.png) | ![Student Quiz Screen](docs/screenshots/student-quiz.png) |
+
+| Teacher Quest Forge (`My Quizzes`) | Dungeon Night (Dark Mode) Character Sheet |
+| :---: | :---: |
+| ![Teacher Dashboard](docs/screenshots/teacher-dashboard.png) | ![Dark Mode Profile](docs/screenshots/dark-mode-profile.png) |
+
+---
+
+## Key Features
+
+### For Teachers (Quest Makers)
+- **Quiz Authoring & Lifecycle:** Create, edit, publish/unpublish (Draft by default), and delete quizzes with configurable countdown timers and auto-generated 6-character join codes.
+- **Question Manager:** Add, search, edit, and delete multiple-choice questions with case-insensitive duplicate prevention and mobile keyboard-safe editing sheets.
+- **Analytics & Gradebook Export:** Per-quiz KPI tiles (submissions, average score, best score), per-question accuracy progress bars, student submission ledger, and one-click CSV gradebook copy.
+- **Role-Tailored Workspace:** Dedicated Teacher Profile (`Quizzes`, `Published`, `Questions`) and Student Global XP Rankings view.
+
+### For Students (Challengers)
+- **Join Teacher Quizzes by Code:** Enter a 6-character code (e.g., `EDU101` in Local Demo Mode) → review the Pre-Quiz Briefing Card → answer with Previous/Next navigation → get server-side graded results and full Answer Review.
+- **Offline Solo Practice:** Pick a specific category (*Computing Basics, Technology, Science, Mathematics, General Knowledge*) or launch a 10-question mixed quiz backed by Hive local storage.
+- **RPG Gamification:** Persistent XP, levels, calendar-based daily streaks, Global XP & personal attempt leaderboards, and 6 pixel achievement crests (*First Steps, Perfect Score, 3-Day Streak, 7-Day Streak, Quiz Veteran, Category Explorer*).
+
+### Design & Security Highlights
+- **16-Bit Pixel RPG Design System ([docs/DESIGN.md](docs/DESIGN.md)):** Daylight Scroll (Light) & Dungeon Night (Dark) `ThemeExtension` tokens, bundled `Silkscreen` + `Plus Jakarta Sans` typography, custom `CustomPainter` pixel sprites, adaptive Navigation Rail (desktop) / Bottom Nav (mobile), and pure-Dart synthesized 8-bit chiptune SFX toggle.
+- **Anti-Cheat Server-Side Grading:** Row Level Security (RLS) prevents students from reading `questions.correct_index` or unpublished quizzes directly; `get_quiz_for_student` and `submit_quiz_attempt` Postgres RPCs handle quiz delivery and grading securely.
+- **Zero-Setup Local Demo Mode:** Runs out of the box without cloud keys using pre-seeded Demo Teacher, Demo Student, and sample quiz `EDU101`.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Client** | Flutter (Web, Windows, Android, iOS, macOS, Linux) |
+| **State & Routing** | Riverpod (`flutter_riverpod`) + `go_router` role-based redirects |
+| **Backend & Auth** | Supabase (Auth, PostgreSQL, Row Level Security, RPC functions, DB triggers) |
+| **Offline Persistence** | Hive (`hive` / `hive_flutter`) |
+| **Audio** | Pure-Dart 8-bit square-wave PCM WAV synthesizer + `audioplayers` |
+| **Hosting & CI** | Firebase Hosting + GitHub Actions (`flutter analyze` + `flutter test`) |
+
+---
+
+## Project Structure
 
 ```text
-lib/
-├── main.dart                     # Initializes Hive, seeds solo bank, optionally initializes Supabase
-├── app/                          # EduQuestApp (MaterialApp.router) + role-based go_router
-├── theme/                        # PixelThemeTokens (Daylight Scroll / Dungeon Night)
-├── models/                       # AppUser, Quiz, Question, QuizAttempt, LeaderboardEntry
-├── data/
-│   ├── local/                    # Hive box setup + adapters
-│   └── repositories/             # AuthRepository, QuizRepository (Local + Supabase), Hive repos
-├── services/                     # ScoringService, QuizSessionService, QuizAuthoringService,
-│                                   StreakService, GamificationService, ChiptuneSfxService
-├── providers/                    # Riverpod auth, quiz, profile, attempts, badges, preferences
-├── views/
-│   ├── auth/                     # Sign In / Create Account with role selector
-│   ├── teacher/                  # My Quizzes, Quiz Editor, Question Manager, Analytics
-│   └── ...                       # Student Dashboard, QuizView, Leaderboard, Profile
-└── widgets/pixel/                # PixelPanel, PixelButton, PixelBadge, PixelProgressBar, PixelSprites
+EduQuest/
+├── lib/
+│   ├── main.dart                     # Hive init, solo bank seed, optional Supabase init
+│   ├── app/                          # EduQuestApp (MaterialApp.router) + role-based router
+│   ├── theme/                        # PixelThemeTokens (Daylight Scroll / Dungeon Night)
+│   ├── models/                       # AppUser, Quiz, Question, QuizAttempt, LeaderboardEntry
+│   ├── data/
+│   │   ├── local/                    # Hive boxes + TypeAdapters
+│   │   └── repositories/             # AuthRepository & QuizRepository (Local + Supabase)
+│   ├── services/                     # Scoring, QuizSession, QuizAuthoring, Streak, Gamification, ChiptuneSfx
+│   ├── providers/                    # Riverpod auth, quiz, profile, attempts, badges, preferences
+│   ├── views/
+│   │   ├── auth/                     # Sign In / Create Account with Teacher & Student role picker
+│   │   ├── teacher/                  # My Quizzes, Quiz Editor, Question Manager, Analytics
+│   │   └── ...                       # Student Dashboard, Battle Quiz, Leaderboard, Profile
+│   └── widgets/pixel/                # PixelPanel, PixelButton, PixelBadge, PixelProgressBar, PixelSprites
+├── supabase/migrations/              # PostgreSQL schema, RLS, RPCs, profile trigger & grants
+├── docs/                             # DESIGN.md + README screenshots
+├── test/                             # Unit & widget E2E tests (34 tests)
+└── .github/workflows/ci.yml          # Automated analyze + test CI
 ```
+
+---
 
 ## Getting Started
 
 Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install).
 
-### 1. Local Demo Mode (Works Immediately)
+### 1. Run Locally in Demo Mode (No Setup Required)
 
 ```bash
+git clone https://github.com/nonoleekr/EDU-Quest.git
+cd EDU-Quest
 flutter pub get
 flutter run -d chrome
 ```
 
-Use **Demo Teacher** or **Demo Student** on the login screen (sample join code: `EDU101`).
+Click **Demo Teacher** or **Demo Student** on the login screen (sample join code: `EDU101`).
 
-### 2. Supabase Cloud Mode
+### 2. Run Connected to Supabase (Cloud Mode)
 
-1. Apply the SQL migrations in `supabase/migrations/` (`001_initial_schema.sql` and `002_auto_create_profile_trigger.sql`).
-2. Run with your project URL and publishable key (see `.env.example`):
+1. Create a [Supabase](https://supabase.com) project and apply the SQL migrations in `supabase/migrations/` in order (`001` → `002` → `003`).
+2. Run with your project URL and publishable key (see [.env.example](.env.example)):
 
 ```bash
 flutter run -d chrome \
@@ -59,19 +111,23 @@ flutter run -d chrome \
   --dart-define=SUPABASE_ANON_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY"
 ```
 
-### 3. Production Web Build
+### 3. Build & Deploy Web Release (Firebase Hosting)
 
 ```bash
 flutter build web --release \
   --dart-define=SUPABASE_URL="https://YOUR_PROJECT_ID.supabase.co" \
   --dart-define=SUPABASE_ANON_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY"
+
+firebase deploy --only hosting
 ```
 
-## Testing & Verification
+---
+
+## Testing
 
 ```bash
 flutter analyze
 flutter test
 ```
 
-CI runs `flutter analyze` and `flutter test` automatically via `.github/workflows/ci.yml`.
+The test suite covers pure-Dart domain services (`ScoringService`, `QuizSessionService`, `QuizAuthoringService`, `StreakService`, `GamificationService`, `ChiptuneSynth`) and full widget flows (Auth validation, Student solo & `EDU101` join-by-code quizzes, Teacher dashboard & profile, Light/Dark theme toggle, SFX toggle, and `390×844` / `1280×800` responsive layouts).
