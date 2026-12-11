@@ -1,0 +1,250 @@
+[
+  {
+    "id": "tech-001",
+    "category": "Technology",
+    "text": "Which engine does Flutter use to draw its own UI widgets pixel-by-pixel?",
+    "options": ["JS Bridge", "Impeller/Skia Engine", "WebKit Rendering Engine", "Native OS Framework"],
+    "correctIndex": 1,
+    "explanation": "Flutter uses graphics engines (like Skia or Impeller) to bypass standard platform bridge pathways and render UI widgets independently."
+  },
+  {
+    "id": "tech-002",
+    "category": "Technology",
+    "text": "What key characteristic defines a decoupled headless CMS system?",
+    "options": ["It cannot output dynamic web templates.", "It relies strictly on localized desktop application servers.", "The content storage is separated from the interface rendering layer.", "It is designed solely to build single-page blogs."],
+    "correctIndex": 2,
+    "explanation": "A headless CMS decouples backend content storage from presentation, serving content via API endpoints (REST or GraphQL) to any frontend."
+  },
+  {
+    "id": "tech-003",
+    "category": "Technology",
+    "text": "Which of these is the most important optimization for apps used in poor-connectivity conditions?",
+    "options": ["Designing extremely large high-resolution images.", "Implementing local caching with automatic reconnection sync.", "Disabling push notifications entirely.", "Forcing persistent high-bandwidth video feeds."],
+    "correctIndex": 1,
+    "explanation": "Unreliable networks demand fault tolerance, making local storage (like SQLite or Hive) and background sync critical."
+  },
+  {
+    "id": "tech-004",
+    "category": "Technology",
+    "text": "What is the main advantage of a cross-platform framework like Flutter?",
+    "options": ["It only runs on one operating system.", "A single codebase can target multiple platforms.", "It requires separate codebases for each platform.", "It cannot access native device features."],
+    "correctIndex": 1,
+    "explanation": "Cross-platform frameworks let developers maintain one codebase that compiles to Android, iOS, web, and desktop targets."
+  },
+  {
+    "id": "tech-005",
+    "category": "Technology",
+    "text": "In client-server architecture, what is the primary role of the client?",
+    "options": ["Storing the master copy of all data permanently.", "Requesting data and services, then presenting them to the user.", "Enforcing all business logic with no server involvement.", "Hosting the database exclusively."],
+    "correctIndex": 1,
+    "explanation": "Clients request data/services from servers and are responsible for presenting the results to the user."
+  },
+  {
+    "id": "comp-001",
+    "category": "Computing Basics",
+    "text": "What is the correct file extension for Python source files?",
+    "options": [".pt", ".py", ".pyt", ".python"],
+    "correctIndex": 1,
+    "explanation": "Python source files use the .py extension."
+  },
+  {
+    "id": "comp-002",
+    "category": "Computing Basics",
+    "text": "What does CPU stand for?",
+    "options": ["Central Process Utility", "Computer Personal Unit", "Central Processing Unit", "Central Program Utility"],
+    "correctIndex": 2,
+    "explanation": "CPU stands for Central Processing Unit, the primary component that executes instructions."
+  },
+  {
+    "id": "comp-003",
+    "category": "Computing Basics",
+    "text": "Which of the following is a valid variable name in most programming languages?",
+    "options": ["2total", "total_2", "total-2", "total 2"],
+    "correctIndex": 1,
+    "explanation": "Variable names typically cannot start with a digit or contain spaces/hyphens; underscores are allowed."
+  },
+  {
+    "id": "comp-004",
+    "category": "Computing Basics",
+    "text": "What is the binary representation of the decimal number 5?",
+    "options": ["100", "101", "110", "111"],
+    "correctIndex": 1,
+    "explanation": "5 in binary is 101 (4 + 0 + 1)."
+  },
+  {
+    "id": "comp-005",
+    "category": "Computing Basics",
+    "text": "What does RAM stand for?",
+    "options": ["Random Access Memory", "Read Access Memory", "Random Application Memory", "Read And Modify"],
+    "correctIndex": 0,
+    "explanation": "RAM stands for Random Access Memory, used for temporary, fast-access data storage while a program runs."
+  },
+  {
+    "id": "comp-006",
+    "category": "Computing Basics",
+    "text": "Which data structure follows First-In-First-Out (FIFO) order?",
+    "options": ["Stack", "Queue", "Tree", "Graph"],
+    "correctIndex": 1,
+    "explanation": "A queue processes elements in the order they were added — first in, first out."
+  },
+  {
+    "id": "comp-007",
+    "category": "Computing Basics",
+    "text": "What is the purpose of a compiler?",
+    "options": ["To physically connect hardware components.", "To translate source code into machine code.", "To manage network traffic.", "To design user interfaces."],
+    "correctIndex": 1,
+    "explanation": "A compiler translates human-readable source code into machine code the computer can execute."
+  },
+  {
+    "id": "comp-008",
+    "category": "Computing Basics",
+    "text": "Which of these is an example of non-volatile storage?",
+    "options": ["RAM", "CPU cache", "SSD", "Registers"],
+    "correctIndex": 2,
+    "explanation": "SSDs (solid-state drives) retain data without power, unlike RAM, cache, or CPU registers."
+  },
+  {
+    "id": "sci-001",
+    "category": "Science",
+    "text": "What is the chemical symbol for water?",
+    "options": ["O2", "H2O", "CO2", "H2"],
+    "correctIndex": 1,
+    "explanation": "Water is composed of two hydrogen atoms and one oxygen atom: H2O."
+  },
+  {
+    "id": "sci-002",
+    "category": "Science",
+    "text": "What force keeps planets in orbit around the sun?",
+    "options": ["Magnetism", "Friction", "Gravity", "Air resistance"],
+    "correctIndex": 2,
+    "explanation": "Gravity is the attractive force between masses that keeps planets in orbit."
+  },
+  {
+    "id": "sci-003",
+    "category": "Science",
+    "text": "Which gas do plants primarily absorb for photosynthesis?",
+    "options": ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"],
+    "correctIndex": 2,
+    "explanation": "Plants absorb carbon dioxide and, using sunlight, convert it into glucose and oxygen."
+  },
+  {
+    "id": "sci-004",
+    "category": "Science",
+    "text": "What is the powerhouse of the cell?",
+    "options": ["Nucleus", "Ribosome", "Mitochondria", "Golgi apparatus"],
+    "correctIndex": 2,
+    "explanation": "Mitochondria generate most of the cell's supply of ATP, used as chemical energy."
+  },
+  {
+    "id": "sci-005",
+    "category": "Science",
+    "text": "What is the boiling point of water at sea level in Celsius?",
+    "options": ["90°C", "100°C", "110°C", "120°C"],
+    "correctIndex": 1,
+    "explanation": "At standard atmospheric pressure, water boils at 100°C."
+  },
+  {
+    "id": "sci-006",
+    "category": "Science",
+    "text": "Which planet is known as the Red Planet?",
+    "options": ["Venus", "Jupiter", "Mars", "Saturn"],
+    "correctIndex": 2,
+    "explanation": "Mars appears red due to iron oxide (rust) on its surface."
+  },
+  {
+    "id": "math-001",
+    "category": "Mathematics",
+    "text": "What is the value of pi rounded to two decimal places?",
+    "options": ["3.12", "3.14", "3.16", "3.18"],
+    "correctIndex": 1,
+    "explanation": "Pi is approximately 3.14159, which rounds to 3.14."
+  },
+  {
+    "id": "math-002",
+    "category": "Mathematics",
+    "text": "What is the square root of 144?",
+    "options": ["11", "12", "13", "14"],
+    "correctIndex": 1,
+    "explanation": "12 x 12 = 144, so the square root of 144 is 12."
+  },
+  {
+    "id": "math-003",
+    "category": "Mathematics",
+    "text": "Solve: 7 x 8 = ?",
+    "options": ["54", "56", "58", "64"],
+    "correctIndex": 1,
+    "explanation": "7 multiplied by 8 equals 56."
+  },
+  {
+    "id": "math-004",
+    "category": "Mathematics",
+    "text": "What is 15% of 200?",
+    "options": ["20", "25", "30", "35"],
+    "correctIndex": 2,
+    "explanation": "15% of 200 = 0.15 x 200 = 30."
+  },
+  {
+    "id": "math-005",
+    "category": "Mathematics",
+    "text": "In a right triangle, what is the name of the side opposite the right angle?",
+    "options": ["Adjacent", "Opposite", "Hypotenuse", "Base"],
+    "correctIndex": 2,
+    "explanation": "The hypotenuse is the longest side of a right triangle, opposite the 90-degree angle."
+  },
+  {
+    "id": "math-006",
+    "category": "Mathematics",
+    "text": "What is the sum of the interior angles of a triangle?",
+    "options": ["90 degrees", "180 degrees", "270 degrees", "360 degrees"],
+    "correctIndex": 1,
+    "explanation": "The interior angles of any triangle always sum to 180 degrees."
+  },
+  {
+    "id": "gen-001",
+    "category": "General Knowledge",
+    "text": "What is the capital city of Japan?",
+    "options": ["Seoul", "Beijing", "Tokyo", "Bangkok"],
+    "correctIndex": 2,
+    "explanation": "Tokyo is the capital and largest city of Japan."
+  },
+  {
+    "id": "gen-002",
+    "category": "General Knowledge",
+    "text": "Who wrote the play 'Romeo and Juliet'?",
+    "options": ["Charles Dickens", "William Shakespeare", "Jane Austen", "Mark Twain"],
+    "correctIndex": 1,
+    "explanation": "William Shakespeare wrote 'Romeo and Juliet' in the late 16th century."
+  },
+  {
+    "id": "gen-003",
+    "category": "General Knowledge",
+    "text": "How many continents are there on Earth?",
+    "options": ["5", "6", "7", "8"],
+    "correctIndex": 2,
+    "explanation": "There are seven continents: Africa, Antarctica, Asia, Australia, Europe, North America, and South America."
+  },
+  {
+    "id": "gen-004",
+    "category": "General Knowledge",
+    "text": "Which currency is used in the United Kingdom?",
+    "options": ["Euro", "Dollar", "Pound Sterling", "Franc"],
+    "correctIndex": 2,
+    "explanation": "The United Kingdom uses the Pound Sterling (GBP) as its official currency."
+  },
+  {
+    "id": "gen-005",
+    "category": "General Knowledge",
+    "text": "What is the largest ocean on Earth?",
+    "options": ["Atlantic Ocean", "Indian Ocean", "Arctic Ocean", "Pacific Ocean"],
+    "correctIndex": 3,
+    "explanation": "The Pacific Ocean is the largest and deepest of Earth's oceans."
+  },
+  {
+    "id": "gen-006",
+    "category": "General Knowledge",
+    "text": "In which year did the Second World War end?",
+    "options": ["1943", "1944", "1945", "1946"],
+    "correctIndex": 2,
+    "explanation": "The Second World War ended in 1945."
+  }
+]

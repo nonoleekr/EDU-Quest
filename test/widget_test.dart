@@ -1,0 +1,247 @@
+import 'package:eduquest/app/eduquest_app.dart';
+import 'package:eduquest/data/repositories/auth_repository.dart';
+import 'package:eduquest/data/repositories/quiz_repository.dart';
+import 'package:eduquest/models/question.dart';
+import 'package:eduquest/providers/preferences_provider.dart';
+import 'package:eduquest/providers/repository_providers.dart';
+import 'package:eduquest/theme/pixel_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fakes/fake_repositories.dart';
+
+List<Question> _testQuestions() {
+  return [
+    for (var i = 0; i < 6; i++)
+      Question(
+        id: 'sci-$i',
+        category: 'Science',
+        text: 'Science question $i?',
+        options: const ['A', 'B', 'C', 'D'],
+        correctIndex: 0,
+        explanation: 'Because science.',
+      ),
+    for (var i = 0; i < 6; i++)
+      Question(
+        id: 'math-$i',
+        category: 'Mathematics',
+        text: 'Math question $i?',
+        options: const ['A', 'B', 'C', 'D'],
+        correctIndex: 1,
+        explanation: 'Because math.',
+      ),
+  ];
+}
+
+Future<ProviderContainer> _pumpApp(
+  WidgetTester tester, {
+  Size viewport = const Size(1280, 800),
+}) async {
+  tester.view.physicalSize = viewport;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  final questionRepo = FakeQuestionRepository()..seedWith(_testQuestions());
+  final authRepo = LocalAuthRepository();
+  final quizRepo = LocalQuizRepository(authRepository: authRepo);
+
+  final container = ProviderContainer(
+    overrides: [
+      isSupabaseConfiguredProvider.overrideWithValue(false),
+      questionRepositoryProvider.overrideWithValue(questionRepo),
+      attemptRepositoryProvider.overrideWithValue(FakeAttemptRepository()),
+      profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      authRepositoryProvider.overrideWithValue(authRepo),
+      quizRepositoryProvider.overrideWithValue(quizRepo),
+    ],
+  );
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const EduQuestApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+void main() {
+  testWidgets('Auth validates empty Sign In and clears error when switching to Create Account',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('Sign In').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email and password are required.'), findsOneWidget);
+
+    await tester.tap(find.text('Create Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email and password are required.'), findsNothing);
+    expect(find.text('Choose your role:'), findsOneWidget);
+  });
+
+  testWidgets('Student demo login shows dashboard with Join Quiz and solo categories',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    expect(find.text('Demo Student'), findsOneWidget);
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('EduQuest'), findsOneWidget);
+    expect(find.text('Start Quiz'), findsOneWidget);
+    expect(find.text('Join a Teacher Quiz'), findsOneWidget);
+    expect(find.textContaining('Welcome back'), findsOneWidget);
+    expect(find.text('Quiz by Category'), findsOneWidget);
+  });
+
+  testWidgets('Starting a solo quiz shows a real, timed question', (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    final guestButton = find.text('Continue Offline Practice');
+    await tester.ensureVisible(guestButton);
+    await tester.tap(guestButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start Quiz'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('Question 1 of 10'), findsOneWidget);
+    expect(find.byKey(const Key('quiz_timer')), findsOneWidget);
+  });
+
+  testWidgets('Student can join Teacher quiz EDU101, see briefing, and complete it',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    final studentBtn = find.text('Demo Student');
+    await tester.ensureVisible(studentBtn);
+    await tester.tap(studentBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'EDU101');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Python & Computing Basics'), findsOneWidget);
+    expect(find.text('Begin Quiz'), findsOneWidget);
+
+    await tester.tap(find.text('Begin Quiz'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('Question 1 of 3'), findsOneWidget);
+
+    const answers = ['.py', 'def', 'Queue'];
+    for (var i = 0; i < answers.length; i++) {
+      await tester.tap(find.text(answers[i]));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final btnLabel = i == answers.length - 1 ? 'Finish Quiz' : 'Next Question';
+      await tester.tap(find.text(btnLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    expect(find.textContaining('You scored 3 / 3'), findsOneWidget);
+    expect(find.text('Answer Review'), findsOneWidget);
+    expect(find.text('Back to Home'), findsOneWidget);
+  });
+
+  testWidgets('Teacher demo login shows My Quizzes, Teacher Profile, and New Quiz editor',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('Demo Teacher'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('EduQuest · Teacher'), findsOneWidget);
+    expect(find.text('Python & Computing Basics'), findsOneWidget);
+    expect(find.textContaining('EDU101'), findsOneWidget);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('EduQuest Teacher'), findsOneWidget);
+    expect(find.text('Reset My Stats'), findsNothing);
+    expect(find.text('Achievement Crests'), findsNothing);
+
+    await tester.tap(find.text('My Quizzes'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('New Quiz'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Quiz'), findsWidgets);
+    expect(find.text('Save & Add Questions'), findsOneWidget);
+  });
+
+  testWidgets('Theme defaults to Daylight Scroll light mode and toggles to Dungeon Night',
+      (WidgetTester tester) async {
+    final container = await _pumpApp(tester);
+
+    expect(container.read(themeModeProvider), ThemeMode.light);
+    final scaffoldCtx = tester.element(find.byType(Scaffold).first);
+    expect(scaffoldCtx.pixel.canvas, PixelThemeTokens.daylight.canvas);
+
+    await tester.tap(find.byKey(const Key('theme_toggle_button')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(themeModeProvider), ThemeMode.dark);
+    final darkCtx = tester.element(find.byType(Scaffold).first);
+    expect(darkCtx.pixel.canvas, PixelThemeTokens.dungeon.canvas);
+  });
+
+  testWidgets('SFX defaults to enabled and toggles via AppBar speaker button',
+      (WidgetTester tester) async {
+    final container = await _pumpApp(tester);
+
+    expect(container.read(sfxEnabledProvider), isTrue);
+    await tester.tap(find.byKey(const Key('sfx_toggle_button')));
+    await tester.pumpAndSettle();
+    expect(container.read(sfxEnabledProvider), isFalse);
+  });
+
+  testWidgets('Responsive shell uses PixelBottomNav on 390x844 and NavigationRail on 1280x800',
+      (WidgetTester tester) async {
+    await _pumpApp(tester, viewport: const Size(390, 844));
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pixel_bottom_nav')), findsOneWidget);
+    expect(find.byKey(const Key('pixel_navigation_rail')), findsNothing);
+    expect(find.text('Start Quiz'), findsOneWidget);
+    expect(find.text('Join'), findsOneWidget);
+
+    await _pumpApp(tester, viewport: const Size(1280, 800));
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pixel_navigation_rail')), findsOneWidget);
+    expect(find.byKey(const Key('pixel_bottom_nav')), findsNothing);
+  });
+
+  testWidgets('Tapping Science (6 questions) launches strictly 6 Science questions',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+
+    final scienceCard = find.text('Science');
+    await tester.ensureVisible(scienceCard);
+    await tester.tap(scienceCard);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('Question 1 of 6'), findsOneWidget);
+    expect(find.textContaining('Science question'), findsOneWidget);
+    expect(find.byKey(const Key('quiz_timer')), findsOneWidget);
+  });
+}

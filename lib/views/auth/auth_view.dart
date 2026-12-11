@@ -1,0 +1,457 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../models/app_user.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/repository_providers.dart';
+import '../../theme/pixel_theme.dart';
+import '../../widgets/navigation_shell.dart';
+import '../../widgets/pixel/pixel_badge.dart';
+import '../../widgets/pixel/pixel_button.dart';
+import '../../widgets/pixel/pixel_panel.dart';
+import '../../widgets/pixel/pixel_sprites.dart';
+import '../../widgets/pixel/pixel_text_field.dart';
+
+class AuthView extends ConsumerStatefulWidget {
+  const AuthView({super.key});
+
+  @override
+  ConsumerState<AuthView> createState() => _AuthViewState();
+}
+
+class _AuthViewState extends ConsumerState<AuthView> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _nameController = TextEditingController();
+  bool _isSignUp = false;
+  UserRole _selectedRole = UserRole.student;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final notifier = ref.read(authProvider.notifier);
+    if (_isSignUp) {
+      await notifier.signUp(
+        email: _emailController.text,
+        password: _passwordController.text,
+        displayName: _nameController.text,
+        role: _selectedRole,
+      );
+    } else {
+      await notifier.signIn(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+    final isCloud = ref.watch(isSupabaseConfiguredProvider);
+    final tokens = context.pixel;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const PixelSpriteIcon(PixelSprite.shield, size: 22),
+            const SizedBox(width: 10),
+            Text('EduQuest', style: PixelTheme.displayStyle(18, color: tokens.onPrimary)),
+          ],
+        ),
+        actions: const [PixelHudActions(), SizedBox(width: 4)],
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 840;
+            final formCard = _buildAuthCard(authState, isCloud, tokens);
+            final crestPanel = _buildCrestPanel(tokens, isCloud, compact: !isWide);
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(isWide ? 32 : 16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: isWide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: crestPanel),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 7, child: formCard),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            crestPanel,
+                            const SizedBox(height: 12),
+                            formCard,
+                          ],
+                        ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCrestPanel(PixelThemeTokens tokens, bool isCloud, {required bool compact}) {
+    return _CrestCard(isCloud: isCloud, compact: compact);
+  }
+
+  Widget _buildAuthCard(AuthState authState, bool isCloud, PixelThemeTokens tokens) {
+    return PixelPanel(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Sign In')),
+              ButtonSegment(value: true, label: Text('Create Account')),
+            ],
+            selected: {_isSignUp},
+            onSelectionChanged: (set) {
+              ref.read(authProvider.notifier).clearError();
+              setState(() => _isSignUp = set.first);
+            },
+          ),
+          const SizedBox(height: 16),
+          if (_isSignUp) ...[
+            PixelTextField(
+              controller: _nameController,
+              labelText: 'Full Name',
+              prefixIcon: const Icon(Icons.person_outline),
+              onChanged: (_) => ref.read(authProvider.notifier).clearError(),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Choose your role:',
+              style: PixelTheme.displayStyle(12, color: tokens.ink),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _RolePickTile(
+                    title: 'Student',
+                    subtitle: 'Challenger',
+                    sprite: PixelSprite.studentAvatar,
+                    selected: _selectedRole == UserRole.student,
+                    onTap: () => setState(() => _selectedRole = UserRole.student),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _RolePickTile(
+                    title: 'Teacher',
+                    subtitle: 'Quest Maker',
+                    sprite: PixelSprite.teacherAvatar,
+                    selected: _selectedRole == UserRole.teacher,
+                    onTap: () => setState(() => _selectedRole = UserRole.teacher),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          PixelTextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            labelText: 'Email',
+            prefixIcon: const Icon(Icons.email_outlined),
+            onChanged: (_) => ref.read(authProvider.notifier).clearError(),
+          ),
+          const SizedBox(height: 12),
+          PixelTextField(
+            controller: _passwordController,
+            obscureText: true,
+            labelText: 'Password',
+            prefixIcon: const Icon(Icons.lock_outline),
+            onChanged: (_) => ref.read(authProvider.notifier).clearError(),
+            onSubmitted: (_) => _submit(),
+          ),
+          if (authState.errorMessage != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: tokens.danger.withValues(alpha: 0.12),
+                border: Border.all(color: tokens.danger, width: 2),
+              ),
+              child: Text(
+                authState.errorMessage!,
+                style: PixelTheme.bodyStyle(13, color: tokens.danger, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          PixelButton(
+            label: _isSignUp ? 'Sign Up' : 'Sign In',
+            isLoading: authState.isLoading,
+            expand: true,
+            onPressed: authState.isLoading ? null : _submit,
+          ),
+          if (!isCloud) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Quick Local Demo',
+              textAlign: TextAlign.center,
+              style: PixelTheme.displayStyle(11, color: tokens.mutedInk),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: PixelButton(
+                    label: 'Demo Teacher',
+                    variant: PixelButtonVariant.secondary,
+                    compact: true,
+                    icon: const PixelSpriteIcon(PixelSprite.teacherAvatar, size: 16),
+                    onPressed: authState.isLoading
+                        ? null
+                        : () => ref.read(authProvider.notifier).signIn(
+                              email: 'teacher@eduquest.demo',
+                              password: 'password123',
+                            ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: PixelButton(
+                    label: 'Demo Student',
+                    variant: PixelButtonVariant.gold,
+                    compact: true,
+                    icon: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 16),
+                    onPressed: authState.isLoading
+                        ? null
+                        : () => ref.read(authProvider.notifier).signIn(
+                              email: 'student@eduquest.demo',
+                              password: 'password123',
+                            ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Center(
+            child: Column(
+              children: [
+                TextButton(
+                  onPressed: authState.isLoading
+                      ? null
+                      : () => ref.read(authProvider.notifier).continueAsGuest(),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(
+                    'Continue Offline Practice',
+                    style: PixelTheme.bodyStyle(14, color: tokens.primary, weight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  'Practice solo offline without an account',
+                  style: PixelTheme.bodyStyle(11, color: tokens.mutedInk),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CrestCard extends StatelessWidget {
+  const _CrestCard({required this.isCloud, required this.compact});
+
+  final bool isCloud;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.pixel;
+    if (compact) {
+      return PixelPanel(
+        color: tokens.surfaceAlt,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            const PixelSpriteIcon(PixelSprite.shield, size: 32),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '16-Bit Quiz Guild',
+                    style: PixelTheme.displayStyle(14, color: tokens.ink),
+                  ),
+                  Text(
+                    isCloud ? 'Cloud Realm Connected' : 'Local Mode · Sample Code: EDU101',
+                    style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return PixelPanel(
+      color: tokens.surfaceAlt,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const PixelSpriteIcon(PixelSprite.shield, size: 48),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('EduQuest', style: PixelTheme.displayStyle(24, color: tokens.primary)),
+                    const SizedBox(height: 4),
+                    PixelBadge(
+                      compact: true,
+                      color: isCloud ? tokens.success : tokens.gold,
+                      textColor: isCloud ? Colors.white : tokens.onGold,
+                      label: isCloud ? 'Cloud Mode' : 'Local Demo Mode',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'A 16-bit classroom RPG where teachers forge quests and students level up through timed quizzes.',
+            style: PixelTheme.bodyStyle(15, color: tokens.ink, height: 1.5),
+          ),
+          const SizedBox(height: 20),
+          _RolePreviewRow(
+            sprite: PixelSprite.teacherAvatar,
+            title: 'Teacher · Quest Maker',
+            detail: 'Build MCQs, publish join codes, inspect student accuracy.',
+          ),
+          const SizedBox(height: 12),
+          _RolePreviewRow(
+            sprite: PixelSprite.studentAvatar,
+            title: 'Student · Challenger',
+            detail: 'Join quests by code, earn XP, keep daily streaks, unlock crests.',
+          ),
+          if (!isCloud) ...[
+            const SizedBox(height: 18),
+            PixelBadge(
+              leading: const PixelSpriteIcon(PixelSprite.key, size: 16),
+              label: 'Sample Code: EDU101',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RolePreviewRow extends StatelessWidget {
+  const _RolePreviewRow({
+    required this.sprite,
+    required this.title,
+    required this.detail,
+  });
+
+  final PixelSprite sprite;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.pixel;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            border: Border.all(color: tokens.border, width: 2),
+          ),
+          child: PixelSpriteIcon(sprite, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: PixelTheme.displayStyle(12, color: tokens.ink)),
+              const SizedBox(height: 2),
+              Text(detail, style: PixelTheme.bodyStyle(13, color: tokens.mutedInk)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RolePickTile extends StatelessWidget {
+  const _RolePickTile({
+    required this.title,
+    required this.subtitle,
+    required this.sprite,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final PixelSprite sprite;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.pixel;
+    return PixelPanel(
+      color: selected ? tokens.gold.withValues(alpha: 0.28) : tokens.surface,
+      borderColor: selected ? tokens.primary : tokens.border,
+      shadowOffset: selected ? const Offset(2, 2) : const Offset(4, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      onTap: onTap,
+      child: Row(
+        children: [
+          PixelSpriteIcon(sprite, size: 24),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: PixelTheme.displayStyle(12, color: tokens.ink)),
+                Text(
+                  subtitle,
+                  style: PixelTheme.bodyStyle(
+                    11,
+                    color: selected ? tokens.ink.withValues(alpha: 0.78) : tokens.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

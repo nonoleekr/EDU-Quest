@@ -1,0 +1,49 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../models/app_user.dart';
+import '../providers/auth_provider.dart';
+import '../views/auth/auth_view.dart';
+import '../widgets/navigation_shell.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Only rebuild the router when identity or role changes — not when XP/streak
+  // stats update mid-quiz.
+  final identity = ref.watch(
+    authProvider.select((s) => (s.user?.id, s.user?.role)),
+  );
+  final userId = identity.$1;
+  final role = identity.$2;
+
+  return GoRouter(
+    initialLocation: '/auth',
+    redirect: (context, state) {
+      final onAuthPage = state.matchedLocation == '/auth';
+
+      if (userId == null || role == null) {
+        return onAuthPage ? null : '/auth';
+      }
+
+      final isTeacher = role == UserRole.teacher;
+      final targetHome = isTeacher ? '/teacher' : '/student';
+      if (onAuthPage) return targetHome;
+      if (isTeacher && state.matchedLocation == '/student') return '/teacher';
+      if (!isTeacher && state.matchedLocation == '/teacher') return '/student';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/auth',
+        builder: (context, state) => const AuthView(),
+      ),
+      GoRoute(
+        path: '/teacher',
+        builder: (context, state) => const TeacherNavigationShell(),
+      ),
+      GoRoute(
+        path: '/student',
+        builder: (context, state) => const MainNavigationShell(),
+      ),
+    ],
+  );
+});
