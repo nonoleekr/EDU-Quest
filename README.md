@@ -131,3 +131,13 @@ flutter test
 ```
 
 The test suite covers pure-Dart domain services (`ScoringService`, `QuizSessionService`, `QuizAuthoringService`, `StreakService`, `GamificationService`, `ChiptuneSynth`) and full widget flows (Auth validation, Student solo & `EDU101` join-by-code quizzes, Teacher dashboard & profile, Light/Dark theme toggle, SFX toggle, and `390×844` / `1280×800` responsive layouts).
+
+---
+
+## Future Plans (v3.0 Roadmap)
+
+- **Live Classroom Mode (Kahoot-Style):** Real-time teacher-hosted sessions via Supabase Realtime (Presence lobby + Broadcast synced question timers, speed-bonus scoring, and live podium).
+- **Bulk Question Import & Export:** JSON/CSV upload for teachers to import existing question banks quickly.
+- **Classes, Rosters & Deadlines:** Persistent teacher classrooms, scheduled quiz open/due windows, and attempt limits per student.
+- **Expanded Gamification:** Unlockable pixel avatar cosmetics, spaced-repetition review of missed questions, and quiz-specific class leaderboards.
+- **Native Store Releases:** Packaged Android (APK/AAB), iOS, and Windows desktop installers alongside the Firebase Web deployment.
