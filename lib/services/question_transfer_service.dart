@@ -45,12 +45,19 @@ class QuestionTransferService {
           },
       ]);
 
-  /// Excel on Windows still saves plain "CSV" files in a non-UTF-8 encoding.
+  /// Windows-1252 characters for bytes 0x80 to 0x9F, where Latin-1 has control codes.
+  static const _windows1252 = '\u20AC\uFFFD\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\uFFFD\u017D\uFFFD'
+      '\uFFFD\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\uFFFD\u017E\u0178';
+
+  /// Excel on Windows still saves plain "CSV" files as Windows-1252.
   static String decode(List<int> bytes) {
     try {
       return utf8.decode(bytes);
     } on FormatException {
-      return latin1.decode(bytes);
+      return String.fromCharCodes([
+        for (final byte in bytes)
+          byte >= 0x80 && byte <= 0x9F ? _windows1252.codeUnitAt(byte - 0x80) : byte,
+      ]);
     }
   }
 

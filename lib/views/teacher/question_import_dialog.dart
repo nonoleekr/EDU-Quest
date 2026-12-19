@@ -93,90 +93,104 @@ class _QuestionImportDialogState extends State<QuestionImportDialog> {
     final ready = preview?.questions.length ?? 0;
     final skipped = preview?.problems.length ?? 0;
 
-    return AlertDialog(
-      title: Text('Import questions', style: PixelTheme.displayStyle(16, color: tokens.ink)),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Choose a CSV or JSON file, or paste rows from a spreadsheet. '
-                'The first row must name the columns: ${QuestionTransferService.csvHeader}. '
-                'Correct is a letter from A to D.',
-                style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
-              ),
-              const SizedBox(height: 12),
-              PixelButton(
-                label: 'Choose file',
-                variant: PixelButtonVariant.outline,
-                onPressed: _saving ? null : _chooseFile,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('import-text'),
-                controller: _controller,
-                enabled: !_saving,
-                minLines: 4,
-                maxLines: 8,
-                onChanged: _read,
-                style: PixelTheme.bodyStyle(13, color: tokens.ink),
-                decoration: const InputDecoration(labelText: 'Questions'),
-              ),
-              if (preview != null) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    '$ready ${ready == 1 ? 'question' : 'questions'} ready'
-                    '${skipped > 0 ? ', $skipped skipped' : ''}',
-                    style: PixelTheme.bodyStyle(14, color: tokens.ink, weight: FontWeight.w700),
-                  ),
+    // Leaving while saving would skip the refresh of the question list.
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text('Import questions', style: PixelTheme.displayStyle(16, color: tokens.ink)),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Choose a CSV or JSON file, or paste rows from a spreadsheet. '
+                  'The first row must name the columns: ${QuestionTransferService.csvHeader}. '
+                  'Correct is a letter from A to D.',
+                  style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
                 ),
-                for (final problem in preview.problems.take(10))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(problem, style: PixelTheme.bodyStyle(12, color: tokens.danger)),
-                  ),
-                if (skipped > 10)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                const SizedBox(height: 12),
+                PixelButton(
+                  label: 'Choose file',
+                  variant: PixelButtonVariant.outline,
+                  onPressed: _saving ? null : _chooseFile,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('import-text'),
+                  controller: _controller,
+                  enabled: !_saving,
+                  minLines: 4,
+                  maxLines: 8,
+                  onChanged: _read,
+                  style: PixelTheme.bodyStyle(13, color: tokens.ink),
+                  decoration: const InputDecoration(labelText: 'Questions'),
+                ),
+                if (preview != null) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
                     child: Text(
-                      'and ${skipped - 10} more',
-                      style: PixelTheme.bodyStyle(12, color: tokens.danger),
+                      '$ready ${ready == 1 ? 'question' : 'questions'} ready'
+                      '${skipped > 0 ? ', $skipped skipped' : ''}',
+                      style: PixelTheme.bodyStyle(14, color: tokens.ink, weight: FontWeight.w700),
                     ),
                   ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: PixelTheme.bodyStyle(13, color: tokens.danger, weight: FontWeight.w600),
+                  for (final problem in preview.problems.take(10))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(problem, style: PixelTheme.bodyStyle(12, color: tokens.danger)),
+                    ),
+                  if (skipped > 10)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'and ${skipped - 10} more',
+                        style: PixelTheme.bodyStyle(12, color: tokens.danger),
+                      ),
+                    ),
+                  for (final (index, question) in preview.questions.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '${index + 1}. ${question.text}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: PixelTheme.bodyStyle(12, color: tokens.ink),
+                      ),
+                    ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: PixelTheme.bodyStyle(13, color: tokens.danger, weight: FontWeight.w600),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
+        actions: [
+          PixelButton(
+            label: 'Cancel',
+            compact: true,
+            variant: PixelButtonVariant.outline,
+            onPressed: _saving ? null : () => Navigator.pop(context),
+          ),
+          PixelButton(
+            label: ready > 0 ? 'Import $ready' : 'Import',
+            compact: true,
+            isLoading: _saving,
+            onPressed: ready > 0 ? _import : null,
+          ),
+        ],
       ),
-      actions: [
-        PixelButton(
-          label: 'Cancel',
-          compact: true,
-          variant: PixelButtonVariant.outline,
-          onPressed: _saving ? null : () => Navigator.pop(context),
-        ),
-        PixelButton(
-          label: ready > 0 ? 'Import $ready' : 'Import',
-          compact: true,
-          isLoading: _saving,
-          onPressed: ready > 0 ? _import : null,
-        ),
-      ],
     );
   }
 }

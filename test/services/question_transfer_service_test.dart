@@ -101,6 +101,7 @@ void main() {
     test('decodes both UTF-8 and older Excel files', () {
       expect(QuestionTransferService.decode(utf8.encode('café')), 'café');
       expect(QuestionTransferService.decode(latin1.encode('café')), 'café');
+      expect(QuestionTransferService.decode([0x93, 0x48, 0x69, 0x94, 0x20, 0x96, 0x20, 0x80, 0x35]), '\u201CHi\u201D \u2013 \u20AC5');
     });
   });
 
