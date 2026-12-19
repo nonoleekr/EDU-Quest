@@ -57,8 +57,8 @@ class QuizAuthoringService {
     final buffer = StringBuffer();
     buffer.writeln('Quiz,Student,Correct,Incorrect,Skipped,Total,Percent,XP,CompletedAt');
     for (final a in attempts) {
-      final safeQuiz = _escapeCsv(quiz.title);
-      final safeStudent = _escapeCsv(a.studentName);
+      final safeQuiz = escapeCsv(quiz.title);
+      final safeStudent = escapeCsv(a.studentName);
       buffer.writeln(
         '$safeQuiz,$safeStudent,${a.correct},${a.incorrect},${a.skipped},'
         '${a.total},${a.percent.toStringAsFixed(1)},${a.xpEarned},'
@@ -68,7 +68,7 @@ class QuizAuthoringService {
     return buffer.toString();
   }
 
-  static String _escapeCsv(String value) {
+  static String escapeCsv(String value) {
     if (value.contains(',') || value.contains('"') || value.contains('\n')) {
       return '"${value.replaceAll('"', '""')}"';
     }

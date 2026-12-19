@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/question.dart';
 import '../../models/quiz.dart';
 import '../../providers/quiz_providers.dart';
 import '../../providers/repository_providers.dart';
+import '../../services/question_transfer_service.dart';
 import '../../services/quiz_authoring_service.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/pixel/pixel_button.dart';
@@ -12,6 +14,7 @@ import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
 import '../../widgets/pixel/pixel_sprites.dart';
 import '../../widgets/pixel/pixel_text_field.dart';
+import 'question_import_dialog.dart';
 
 class QuestionManagerView extends ConsumerStatefulWidget {
   const QuestionManagerView({super.key, required this.quiz});
@@ -33,6 +36,34 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Questions · ${widget.quiz.title}'),
+        actions: [
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Import or export questions',
+            icon: const Icon(Icons.import_export),
+            // Duplicates can only be checked once the current questions load.
+            enabled: questionsAsync.hasValue,
+            onSelected: (action) => action(),
+            itemBuilder: (_) {
+              final questions = questionsAsync.valueOrNull ?? const <Question>[];
+              return [
+                PopupMenuItem(
+                  value: () => _importQuestions(questions),
+                  child: const Text('Import questions'),
+                ),
+                PopupMenuItem(
+                  enabled: questions.isNotEmpty,
+                  value: () => _copy('CSV', QuestionTransferService.exportCsv(questions)),
+                  child: const Text('Copy as CSV'),
+                ),
+                PopupMenuItem(
+                  enabled: questions.isNotEmpty,
+                  value: () => _copy('JSON', QuestionTransferService.exportJson(questions)),
+                  child: const Text('Copy as JSON'),
+                ),
+              ];
+            },
+          ),
+        ],
       ),
       body: Center(
         child: ConstrainedBox(
@@ -207,6 +238,34 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
           style: PixelTheme.displayStyle(12, color: tokens.onPrimary),
         ),
       ),
+    );
+  }
+
+  Future<void> _copy(String format, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Questions copied to clipboard as $format!')),
+    );
+  }
+
+  Future<void> _importQuestions(List<Question> existing) async {
+    final imported = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => QuestionImportDialog(
+        existing: existing,
+        onImport: (questions) => ref.read(quizRepositoryProvider).addQuizQuestions(
+          widget.quiz.id,
+          [for (final q in questions) q.copyWith(category: widget.quiz.category)],
+        ),
+      ),
+    );
+    if (imported != true || !mounted) return;
+    ref.invalidate(quizQuestionsProvider(widget.quiz.id));
+    ref.invalidate(teacherQuizzesProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Questions imported!')),
     );
   }
 
