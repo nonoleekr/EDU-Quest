@@ -30,6 +30,7 @@ A **16-bit Cozy Classroom RPG** education quiz platform built with **Flutter**, 
 ### For Teachers (Quest Makers)
 - **Quiz Authoring & Lifecycle:** Create, edit, publish/unpublish (Draft by default), and delete quizzes with configurable countdown timers and auto-generated 6-character join codes.
 - **Question Manager:** Add, search, edit, and delete multiple-choice questions with case-insensitive duplicate prevention and mobile keyboard-safe editing sheets.
+- **Question Import & Export:** Paste spreadsheet rows or choose a CSV/JSON file (up to 500 questions, four options each), preview them with bad rows and duplicates skipped, and copy any quiz's questions back out as CSV or JSON.
 - **Analytics & Gradebook Export:** Per-quiz KPI tiles (submissions, average score, best score), per-question accuracy progress bars, student submission ledger, and one-click CSV gradebook copy.
 - **Role-Tailored Workspace:** Dedicated Teacher Profile (`Quizzes`, `Published`, `Questions`) and Student Global XP Rankings view.
 
@@ -137,7 +138,6 @@ The test suite covers pure-Dart domain services (`ScoringService`, `QuizSessionS
 ## Future Plans (v3.0 Roadmap)
 
 - **Live Classroom Mode (Kahoot-Style):** Real-time teacher-hosted sessions via Supabase Realtime (Presence lobby + Broadcast synced question timers, speed-bonus scoring, and live podium).
-- **Bulk Question Import & Export:** JSON/CSV upload for teachers to import existing question banks quickly.
 - **Classes, Rosters & Deadlines:** Persistent teacher classrooms, scheduled quiz open/due windows, and attempt limits per student.
 - **Expanded Gamification:** Unlockable pixel avatar cosmetics, spaced-repetition review of missed questions, and quiz-specific class leaderboards.
 - **Native Store Releases:** Packaged Android (APK/AAB), iOS, and Windows desktop installers alongside the Firebase Web deployment.
