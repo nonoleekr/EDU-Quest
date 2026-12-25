@@ -131,6 +131,7 @@ class QuizSubmissionResult {
     required this.xpEarned,
     required this.feedback,
     required this.reviews,
+    this.isGraded = true,
   });
 
   final String attemptId;
@@ -142,6 +143,9 @@ class QuizSubmissionResult {
   final int xpEarned;
   final String feedback;
   final List<QuestionReview> reviews;
+
+  /// Only a student's first attempt is graded. Later ones are practice.
+  final bool isGraded;
 }
 
 class QuizAttemptRecord {
@@ -157,6 +161,7 @@ class QuizAttemptRecord {
     required this.total,
     required this.xpEarned,
     required this.completedAt,
+    this.isGraded = true,
   });
 
   final String id;
@@ -170,6 +175,7 @@ class QuizAttemptRecord {
   final int total;
   final int xpEarned;
   final DateTime completedAt;
+  final bool isGraded;
 
   double get percent => total == 0 ? 0 : (correct / total) * 100;
 }

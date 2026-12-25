@@ -103,7 +103,7 @@ Click **Demo Teacher** or **Demo Student** on the login screen (sample join code
 
 ### 2. Run Connected to Supabase (Cloud Mode)
 
-1. Create a [Supabase](https://supabase.com) project and apply the SQL migrations in `supabase/migrations/` in order (`001` → `002` → `003`).
+1. Create a [Supabase](https://supabase.com) project and apply the SQL migrations in `supabase/migrations/` in order (`001` → `002` → `003` → `004`). When updating an existing deployment, publish the app before applying `004`; [How EduQuest keeps scores fair](docs/learn/fair-scoring.md) explains why.
 2. Run with your project URL and publishable key (see [.env.example](.env.example)):
 
 ```bash

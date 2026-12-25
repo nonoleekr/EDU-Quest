@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:uuid/uuid.dart';
 
 import '../models/question.dart';
 import '../models/quiz.dart';
@@ -49,6 +51,11 @@ class _QuizViewState extends ConsumerState<QuizView> {
   ScoreResult? _result;
   List<QuestionReview> _reviews = const [];
   int _xpEarned = 0;
+  bool _isGraded = true;
+  String? _submitError;
+
+  /// One per run of an assigned quiz, so "Send Again" is not a second attempt.
+  String _submissionId = '';
   int _secondsRemaining = QuizSessionService.timeLimitSeconds;
   Timer? _timer;
   String _sessionCategory = 'Mixed';
@@ -82,6 +89,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
     if (assigned != null) {
       setState(() {
         _assignedBundle = assigned;
+        _submissionId = const Uuid().v4();
         _sessionCategory = assigned.quiz.category;
         _questions = assigned.questions;
         _selectedIndexes = List<int?>.filled(assigned.questions.length, null);
@@ -93,6 +101,8 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _result = null;
         _reviews = const [];
         _xpEarned = 0;
+        _isGraded = true;
+        _submitError = null;
         _secondsRemaining = assigned.quiz.timeLimitSec;
       });
       _setQuizInProgress(false);
@@ -120,6 +130,8 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _result = null;
         _reviews = const [];
         _xpEarned = 0;
+        _isGraded = true;
+        _submitError = null;
         _secondsRemaining = QuizSessionService.timeLimitSeconds;
       });
       _setQuizInProgress(session.isNotEmpty);
@@ -233,15 +245,31 @@ class _QuizViewState extends ConsumerState<QuizView> {
     final now = DateTime.now();
 
     if (_isAssignedQuiz && _assignedBundle != null) {
-      setState(() => _submitting = true);
+      setState(() {
+        _submitting = true;
+        _submitError = null;
+      });
       final authUser = ref.read(authProvider).user;
       final profile = ref.read(profileProvider);
-      final submission = await ref.read(quizRepositoryProvider).submitQuizAttempt(
-            quizId: _assignedBundle!.quiz.id,
-            studentId: authUser?.id ?? 'guest-student',
-            studentName: authUser?.displayName ?? profile.name,
-            selectedIndexes: _selectedIndexes,
-          );
+      final QuizSubmissionResult submission;
+      try {
+        submission = await ref.read(quizRepositoryProvider).submitQuizAttempt(
+              quizId: _assignedBundle!.quiz.id,
+              studentId: authUser?.id ?? 'guest-student',
+              studentName: authUser?.displayName ?? profile.name,
+              selectedIndexes: _selectedIndexes,
+              submissionId: _submissionId,
+            );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _submitting = false;
+          _submitError = e is PostgrestException
+              ? e.message
+              : e.toString().replaceFirst('Exception: ', '');
+        });
+        return;
+      }
 
       final result = ScoreResult(
         correct: submission.correct,
@@ -265,7 +293,8 @@ class _QuizViewState extends ConsumerState<QuizView> {
 
       ref.read(profileProvider.notifier).applyQuizResult(
             xpEarned: submission.xpEarned,
-            percent: submission.percent,
+            // A practice retake must not replace the best graded score.
+            percent: submission.isGraded ? submission.percent : 0,
             activityTime: now,
           );
       final updatedProfile = ref.read(profileProvider);
@@ -286,6 +315,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _result = result;
         _reviews = submission.reviews;
         _xpEarned = submission.xpEarned;
+        _isGraded = submission.isGraded;
         _submitting = false;
         _quizFinished = true;
       });
@@ -340,6 +370,8 @@ class _QuizViewState extends ConsumerState<QuizView> {
 
   @override
   Widget build(BuildContext context) {
+    final submitError = _submitError;
+    if (submitError != null) return _buildSubmitErrorView(submitError);
     if (_submitting) {
       return const Center(
         child: Column(
@@ -442,7 +474,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
               shadowOffset: Offset.zero,
               padding: const EdgeInsets.all(12),
               child: Text(
-                'The timer starts when you click Begin Quiz. You can navigate back and change answers before clicking Finish Quiz.',
+                'The timer starts when you click Begin Quiz. You can navigate back and change answers before clicking Finish Quiz. Only your first attempt is graded; after that you can retake the quiz for practice.',
                 style: PixelTheme.bodyStyle(13, color: tokens.ink, height: 1.4),
               ),
             ),
@@ -466,6 +498,36 @@ class _QuizViewState extends ConsumerState<QuizView> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSubmitErrorView(String message) {
+    return PixelResponsiveContainer(
+      maxWidth: 560,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          PixelStateBanner(
+            icon: const PixelSpriteIcon(PixelSprite.cross, size: 40),
+            title: 'Quiz Not Submitted',
+            message: '$message Your answers are still here.',
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              PixelButton(label: 'Send Again', onPressed: _finishQuiz),
+              if (widget.onExitToHome != null)
+                PixelButton(
+                  label: 'Back to Home',
+                  variant: PixelButtonVariant.outline,
+                  onPressed: _goHomeFromResultsOrBriefing,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -515,6 +577,14 @@ class _QuizViewState extends ConsumerState<QuizView> {
                   leading: const PixelSpriteIcon(PixelSprite.coin, size: 18),
                   label: '+$_xpEarned XP Earned',
                 ),
+                if (!_isGraded) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Practice run. Your first attempt is the one that counts.',
+                    textAlign: TextAlign.center,
+                    style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 Wrap(
                   spacing: 12,

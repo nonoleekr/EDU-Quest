@@ -36,13 +36,17 @@ abstract class QuizRepository {
 
   Future<StudentQuizBundle?> joinQuizByCode(String joinCode);
 
+  /// Sending the same [submissionId] (a UUID) again returns the saved result.
+  /// Use a new one for each retake.
   Future<QuizSubmissionResult> submitQuizAttempt({
     required String quizId,
     required String studentId,
     required String studentName,
     required List<int?> selectedIndexes,
+    required String submissionId,
   });
 
+  /// Graded attempts only, one per student.
   Future<List<QuizAttemptRecord>> getAttemptsForQuiz(String quizId);
 
   Future<List<QuizAttemptRecord>> getAttemptsForStudent(String studentId);
@@ -61,6 +65,7 @@ class LocalQuizRepository implements QuizRepository {
   final Map<String, Quiz> _quizzes = {};
   final Map<String, List<Question>> _questionsByQuiz = {};
   final List<QuizAttemptRecord> _attempts = [];
+  final Map<String, QuizSubmissionResult> _submissions = {};
 
   void _seedSampleQuiz() {
     const quizId = 'quiz-sample-101';
@@ -234,16 +239,23 @@ class LocalQuizRepository implements QuizRepository {
     required String studentId,
     required String studentName,
     required List<int?> selectedIndexes,
+    required String submissionId,
   }) async {
+    final saved = _submissions[submissionId];
+    if (saved != null) return saved;
+    final dueAt = _quizzes[quizId]?.dueAt;
+    if (dueAt != null && dueAt.isBefore(DateTime.now())) {
+      throw Exception('This quiz closed on its due date.');
+    }
+    final isGraded = !_attempts.any((a) => a.quizId == quizId && a.studentId == studentId);
     final realQuestions = _questionsByQuiz[quizId] ?? const [];
     final score = ScoringService.calculate(
       questions: realQuestions,
       selectedIndexes: selectedIndexes,
     );
-    final xp = score.correct * 20;
-    final attemptId = 'att-${DateTime.now().microsecondsSinceEpoch}';
+    final xp = isGraded ? score.correct * 20 : 0;
     final record = QuizAttemptRecord(
-      id: attemptId,
+      id: submissionId,
       quizId: quizId,
       studentId: studentId,
       studentName: studentName,
@@ -254,11 +266,12 @@ class LocalQuizRepository implements QuizRepository {
       total: score.total,
       xpEarned: xp,
       completedAt: DateTime.now(),
+      isGraded: isGraded,
     );
     _attempts.add(record);
 
-    return QuizSubmissionResult(
-      attemptId: attemptId,
+    return _submissions[submissionId] = QuizSubmissionResult(
+      attemptId: submissionId,
       correct: score.correct,
       incorrect: score.incorrect,
       skipped: score.skipped,
@@ -266,6 +279,7 @@ class LocalQuizRepository implements QuizRepository {
       percent: score.percent,
       xpEarned: xp,
       feedback: score.feedback,
+      isGraded: isGraded,
       reviews: [
         for (final q in realQuestions)
           QuestionReview(
@@ -279,7 +293,7 @@ class LocalQuizRepository implements QuizRepository {
 
   @override
   Future<List<QuizAttemptRecord>> getAttemptsForQuiz(String quizId) async {
-    final list = _attempts.where((a) => a.quizId == quizId).toList()
+    final list = _attempts.where((a) => a.quizId == quizId && a.isGraded).toList()
       ..sort((a, b) {
         final byScore = b.correct.compareTo(a.correct);
         return byScore != 0 ? byScore : b.completedAt.compareTo(a.completedAt);
@@ -459,14 +473,20 @@ class SupabaseQuizRepository implements QuizRepository {
     required String studentId,
     required String studentName,
     required List<int?> selectedIndexes,
+    required String submissionId,
   }) async {
-    final result = await _client.rpc(
-      'submit_quiz_attempt',
-      params: {
-        'p_quiz_id': quizId,
-        'p_answers': selectedIndexes,
-      },
-    );
+    final params = {'p_quiz_id': quizId, 'p_answers': selectedIndexes};
+    dynamic result;
+    try {
+      result = await _client.rpc(
+        'submit_quiz_attempt',
+        params: {...params, 'p_submission_id': submissionId},
+      );
+    } on PostgrestException catch (e) {
+      // Before migration 004 the function takes no submission id.
+      if (e.code != 'PGRST202') rethrow;
+      result = await _client.rpc('submit_quiz_attempt', params: params);
+    }
     final map = Map<String, dynamic>.from(result as Map);
     final percent = (map['percent'] as num).toDouble();
     final reviews = (map['review'] as List)
@@ -483,20 +503,31 @@ class SupabaseQuizRepository implements QuizRepository {
       xpEarned: (map['xp_earned'] as num).toInt(),
       feedback: ScoringService.feedbackFor(percent),
       reviews: reviews,
+      isGraded: map['is_graded'] as bool? ?? true,
     );
   }
 
   @override
   Future<List<QuizAttemptRecord>> getAttemptsForQuiz(String quizId) async {
-    final rows = await _client
-        .from('quiz_attempts')
-        .select('*, profiles(display_name)')
-        .eq('quiz_id', quizId)
-        .order('correct', ascending: false)
-        .order('completed_at', ascending: false);
+    final query =
+        _client.from('quiz_attempts').select('*, profiles(display_name)').eq('quiz_id', quizId);
+    List<Map<String, dynamic>> rows;
+    try {
+      // Filter in the database: it returns a limited number of rows, and
+      // high-scoring retakes would push graded attempts out of the list.
+      rows = await query
+          .eq('is_graded', true)
+          .order('correct', ascending: false)
+          .order('completed_at', ascending: false);
+    } on PostgrestException catch (e) {
+      // Before migration 004 there is no is_graded column.
+      if (e.code != '42703') rethrow;
+      rows = await query
+          .order('correct', ascending: false)
+          .order('completed_at', ascending: false);
+    }
 
-    return (rows as List).map((raw) {
-      final map = Map<String, dynamic>.from(raw as Map);
+    return rows.map((map) {
       final profile = map['profiles'] as Map?;
       final answersList = (map['answers'] as List?)
               ?.map((e) => e == null ? null : (e as num).toInt())
@@ -514,6 +545,7 @@ class SupabaseQuizRepository implements QuizRepository {
         total: (map['total'] as num).toInt(),
         xpEarned: (map['xp_earned'] as num).toInt(),
         completedAt: DateTime.tryParse(map['completed_at'] as String? ?? '') ?? DateTime.now(),
+        isGraded: map['is_graded'] as bool? ?? true,
       );
     }).toList();
   }
@@ -545,6 +577,7 @@ class SupabaseQuizRepository implements QuizRepository {
         total: (map['total'] as num).toInt(),
         xpEarned: (map['xp_earned'] as num).toInt(),
         completedAt: DateTime.tryParse(map['completed_at'] as String? ?? '') ?? DateTime.now(),
+        isGraded: map['is_graded'] as bool? ?? true,
       );
     }).toList();
   }
