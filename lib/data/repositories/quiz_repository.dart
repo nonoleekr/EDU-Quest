@@ -29,6 +29,9 @@ abstract class QuizRepository {
 
   Future<Question> saveQuizQuestion(String quizId, Question question);
 
+  /// Adds new questions after the existing ones. Either all are saved or none.
+  Future<void> addQuizQuestions(String quizId, List<Question> questions);
+
   Future<void> deleteQuizQuestion(String quizId, String questionId);
 
   Future<StudentQuizBundle?> joinQuizByCode(String joinCode);
@@ -188,6 +191,19 @@ class LocalQuizRepository implements QuizRepository {
       list.add(saved);
     }
     return saved;
+  }
+
+  @override
+  Future<void> addQuizQuestions(String quizId, List<Question> questions) async {
+    final list = _questionsByQuiz.putIfAbsent(quizId, () => []);
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    for (final (index, question) in questions.indexed) {
+      list.add(question.copyWith(
+        id: 'q-$stamp-$index',
+        quizId: quizId,
+        orderIndex: list.length,
+      ));
+    }
   }
 
   @override
@@ -394,6 +410,24 @@ class SupabaseQuizRepository implements QuizRepository {
           .single();
       return Question.fromJson(updated);
     }
+  }
+
+  @override
+  Future<void> addQuizQuestions(String quizId, List<Question> questions) async {
+    if (questions.isEmpty) return;
+    final last = await _client
+        .from('questions')
+        .select('order_index')
+        .eq('quiz_id', quizId)
+        .order('order_index', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    final start = ((last?['order_index'] as num?)?.toInt() ?? -1) + 1;
+    // One insert statement, so a failure cannot leave half an import behind.
+    await _client.from('questions').insert([
+      for (final (index, question) in questions.indexed)
+        question.copyWith(orderIndex: start + index).toSupabaseJson(quizId),
+    ]);
   }
 
   @override
