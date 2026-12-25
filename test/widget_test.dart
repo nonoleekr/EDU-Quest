@@ -153,6 +153,51 @@ void main() {
     expect(find.textContaining('You scored 3 / 3'), findsOneWidget);
     expect(find.text('Answer Review'), findsOneWidget);
     expect(find.text('Back to Home'), findsOneWidget);
+    expect(find.text('+60 XP Earned'), findsOneWidget);
+
+    // A second run is practice, and the results say so.
+    await tester.ensureVisible(find.text('Try Again'));
+    await tester.tap(find.text('Try Again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Begin Quiz'));
+    await tester.pump();
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('+0 XP Earned'), findsOneWidget);
+    expect(find.textContaining('Practice run'), findsOneWidget);
+  });
+
+  testWidgets('A refused submission explains why and lets the student retry or leave',
+      (WidgetTester tester) async {
+    final container = await _pumpApp(tester);
+    final studentBtn = find.text('Demo Student');
+    await tester.ensureVisible(studentBtn);
+    await tester.tap(studentBtn);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'EDU101');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Begin Quiz'));
+    await tester.pump();
+
+    // The teacher's due date passes while the student is answering.
+    final repo = container.read(quizRepositoryProvider);
+    final quiz = (await repo.getTeacherQuizzes('teacher-demo-1')).single;
+    await repo.updateQuiz(quiz.copyWith(dueAt: DateTime(2020)));
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    expect(find.textContaining('closed on its due date'), findsOneWidget);
+    expect(find.text('Send Again'), findsOneWidget);
+    await tester.tap(find.text('Back to Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join'), findsOneWidget);
   });
 
   testWidgets('Teacher demo login shows My Quizzes, Teacher Profile, and New Quiz editor',

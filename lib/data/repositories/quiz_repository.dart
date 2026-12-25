@@ -43,6 +43,7 @@ abstract class QuizRepository {
     required List<int?> selectedIndexes,
   });
 
+  /// Graded attempts only, one per student.
   Future<List<QuizAttemptRecord>> getAttemptsForQuiz(String quizId);
 
   Future<List<QuizAttemptRecord>> getAttemptsForStudent(String studentId);
@@ -235,12 +236,17 @@ class LocalQuizRepository implements QuizRepository {
     required String studentName,
     required List<int?> selectedIndexes,
   }) async {
+    final dueAt = _quizzes[quizId]?.dueAt;
+    if (dueAt != null && dueAt.isBefore(DateTime.now())) {
+      throw Exception('This quiz closed on its due date.');
+    }
+    final isGraded = !_attempts.any((a) => a.quizId == quizId && a.studentId == studentId);
     final realQuestions = _questionsByQuiz[quizId] ?? const [];
     final score = ScoringService.calculate(
       questions: realQuestions,
       selectedIndexes: selectedIndexes,
     );
-    final xp = score.correct * 20;
+    final xp = isGraded ? score.correct * 20 : 0;
     final attemptId = 'att-${DateTime.now().microsecondsSinceEpoch}';
     final record = QuizAttemptRecord(
       id: attemptId,
@@ -254,6 +260,7 @@ class LocalQuizRepository implements QuizRepository {
       total: score.total,
       xpEarned: xp,
       completedAt: DateTime.now(),
+      isGraded: isGraded,
     );
     _attempts.add(record);
 
@@ -266,6 +273,7 @@ class LocalQuizRepository implements QuizRepository {
       percent: score.percent,
       xpEarned: xp,
       feedback: score.feedback,
+      isGraded: isGraded,
       reviews: [
         for (final q in realQuestions)
           QuestionReview(
@@ -279,7 +287,7 @@ class LocalQuizRepository implements QuizRepository {
 
   @override
   Future<List<QuizAttemptRecord>> getAttemptsForQuiz(String quizId) async {
-    final list = _attempts.where((a) => a.quizId == quizId).toList()
+    final list = _attempts.where((a) => a.quizId == quizId && a.isGraded).toList()
       ..sort((a, b) {
         final byScore = b.correct.compareTo(a.correct);
         return byScore != 0 ? byScore : b.completedAt.compareTo(a.completedAt);
@@ -483,6 +491,7 @@ class SupabaseQuizRepository implements QuizRepository {
       xpEarned: (map['xp_earned'] as num).toInt(),
       feedback: ScoringService.feedbackFor(percent),
       reviews: reviews,
+      isGraded: map['is_graded'] as bool? ?? true,
     );
   }
 
@@ -514,8 +523,9 @@ class SupabaseQuizRepository implements QuizRepository {
         total: (map['total'] as num).toInt(),
         xpEarned: (map['xp_earned'] as num).toInt(),
         completedAt: DateTime.tryParse(map['completed_at'] as String? ?? '') ?? DateTime.now(),
+        isGraded: map['is_graded'] as bool? ?? true,
       );
-    }).toList();
+    }).where((a) => a.isGraded).toList();
   }
 
   @override
@@ -545,6 +555,7 @@ class SupabaseQuizRepository implements QuizRepository {
         total: (map['total'] as num).toInt(),
         xpEarned: (map['xp_earned'] as num).toInt(),
         completedAt: DateTime.tryParse(map['completed_at'] as String? ?? '') ?? DateTime.now(),
+        isGraded: map['is_graded'] as bool? ?? true,
       );
     }).toList();
   }

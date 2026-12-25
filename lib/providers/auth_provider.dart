@@ -147,22 +147,14 @@ class AuthController extends StateNotifier<AuthState> {
     DateTime? lastActiveDate,
     required double highScorePercent,
   }) async {
-    final user = state.user;
-    if (user == null) return;
-    await _repo.updateProfileStats(
+    if (state.user == null) return;
+    final updated = await _repo.updateProfileStats(
       xp: xp,
       streak: streak,
       lastActiveDate: lastActiveDate,
       highScorePercent: highScorePercent,
     );
-    state = state.copyWith(
-      user: user.copyWith(
-        xp: xp,
-        streak: streak,
-        lastActiveDate: lastActiveDate,
-        highScorePercent: highScorePercent,
-      ),
-    );
+    if (updated != null) state = state.copyWith(user: updated);
   }
 }
 

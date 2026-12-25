@@ -25,7 +25,9 @@ abstract class AuthRepository {
 
   Future<AppUser> continueAsGuestStudent();
 
-  Future<void> updateProfileStats({
+  /// Called after a quiz. Demo mode stores these numbers itself. In cloud mode
+  /// the server has already scored the quiz, so the app only reads them back.
+  Future<AppUser?> updateProfileStats({
     required int xp,
     required int streak,
     DateTime? lastActiveDate,
@@ -141,14 +143,14 @@ class LocalAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> updateProfileStats({
+  Future<AppUser?> updateProfileStats({
     required int xp,
     required int streak,
     DateTime? lastActiveDate,
     required double highScorePercent,
   }) async {
     final user = _currentUser;
-    if (user == null) return;
+    if (user == null) return null;
     final updated = user.copyWith(
       xp: xp,
       streak: streak,
@@ -161,6 +163,7 @@ class LocalAuthRepository implements AuthRepository {
       _accountsByEmail[user.email] = _LocalAccount(user: updated, password: existing.password);
     }
     _controller.add(updated);
+    return updated;
   }
 
   @override
@@ -243,12 +246,8 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     }
 
-    await _client.from('profiles').upsert({
-      'id': authUser.id,
-      'display_name': displayName.trim(),
-      'role': role.value,
-    });
-
+    // The same trigger creates the row when no confirmation is needed. The app
+    // may not write profiles itself, because that would let it set its own XP.
     final user = AppUser(
       id: authUser.id,
       email: authUser.email ?? email.trim(),
@@ -296,26 +295,16 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> updateProfileStats({
+  Future<AppUser?> updateProfileStats({
     required int xp,
     required int streak,
     DateTime? lastActiveDate,
     required double highScorePercent,
   }) async {
     final user = _cachedUser;
-    if (user == null || user.isGuest) return;
-    await _client.from('profiles').update({
-      'xp': xp,
-      'streak': streak,
-      'last_active_date': lastActiveDate?.toIso8601String(),
-      'high_score_percent': highScorePercent,
-    }).eq('id', user.id);
-    _cachedUser = user.copyWith(
-      xp: xp,
-      streak: streak,
-      lastActiveDate: lastActiveDate,
-      highScorePercent: highScorePercent,
-    );
+    if (user == null || user.isGuest) return user;
+    await _refreshCurrentUser();
+    return _cachedUser;
   }
 
   @override
