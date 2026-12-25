@@ -8,7 +8,9 @@ insert into public.quizzes (id, teacher_id, title, join_code, is_published, due_
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'Open', 'OPEN01', true, null),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a', 'Draft', 'DRAFT1', false, null),
   ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000a', 'Past due', 'LATE01', true, now() - interval '1 day'),
-  ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000a', 'Old', 'OLD001', true, null);
+  ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000a', 'Old', 'OLD001', true, null),
+  -- Sam made this one, back when any account could.
+  ('10000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'By a student', 'SAM001', true, null);
 
 insert into public.questions (quiz_id, text, options, correct_index, order_index)
 select q.id, 'Question ' || n, '["A","B"]'::jsonb, 1, n

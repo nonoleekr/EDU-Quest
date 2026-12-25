@@ -2,18 +2,28 @@ import 'dart:convert';
 
 import 'package:eduquest/data/repositories/auth_repository.dart';
 import 'package:eduquest/data/repositories/quiz_repository.dart';
+import 'package:eduquest/models/quiz.dart';
 import 'package:eduquest/models/app_user.dart';
+import 'package:eduquest/providers/auth_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-Future<dynamic> _submit(LocalQuizRepository repo, String quizId, List<int?> answers) =>
+var _nextSubmission = 0;
+
+Future<QuizSubmissionResult> _submit(
+  QuizRepository repo,
+  String quizId,
+  List<int?> answers, {
+  String? submissionId,
+}) =>
     repo.submitQuizAttempt(
       quizId: quizId,
       studentId: 'student-1',
       studentName: 'Sam',
       selectedIndexes: answers,
+      submissionId: submissionId ?? 'submission-${_nextSubmission++}',
     );
 
 const _userId = '00000000-0000-0000-0000-000000000001';
@@ -21,7 +31,11 @@ const _userId = '00000000-0000-0000-0000-000000000001';
 /// A fake Supabase server that records every request the app sends.
 class _FakeSupabase {
   final List<http.Request> requests = [];
-  Object? attempts;
+  List<Map<String, dynamic>> attempts = [];
+
+  /// Before migration 004: no `is_graded` column and no `p_submission_id`.
+  bool oldDatabase = false;
+  bool profilesDown = false;
 
   late final SupabaseClient client = SupabaseClient(
     'http://localhost',
@@ -34,8 +48,12 @@ class _FakeSupabase {
       requests.add(request);
       final path = request.url.path;
       Object? body = [];
+      var status = 200;
       if (path.startsWith('/auth/v1/')) {
         body = _session();
+      } else if (path == '/rest/v1/profiles' && profilesDown) {
+        status = 503;
+        body = {'message': 'Service unavailable'};
       } else if (path == '/rest/v1/profiles') {
         body = {
           'id': _userId,
@@ -46,11 +64,34 @@ class _FakeSupabase {
           'high_score_percent': 100,
         };
       } else if (path == '/rest/v1/quiz_attempts') {
-        body = attempts;
+        final gradedOnly = request.url.queryParameters['is_graded'] == 'eq.true';
+        if (gradedOnly && oldDatabase) {
+          status = 400;
+          body = {'code': '42703', 'message': 'column quiz_attempts.is_graded does not exist'};
+        } else {
+          body = gradedOnly ? attempts.where((a) => a['is_graded'] == true).toList() : attempts;
+        }
+      } else if (path == '/rest/v1/rpc/submit_quiz_attempt') {
+        final params = jsonDecode(request.body) as Map;
+        if (oldDatabase && params.containsKey('p_submission_id')) {
+          status = 404;
+          body = {'code': 'PGRST202', 'message': 'Could not find the function'};
+        } else {
+          body = {
+            'attempt_id': params['p_submission_id'] ?? 'made-by-server',
+            'correct': 1,
+            'incorrect': 0,
+            'skipped': 0,
+            'total': 1,
+            'percent': 100,
+            'xp_earned': 20,
+            'review': <Object>[],
+          };
+        }
       }
       return http.Response(
         jsonEncode(body),
-        200,
+        status,
         headers: {'content-type': 'application/json'},
         request: request,
       );
@@ -96,6 +137,16 @@ void main() {
       expect(seenByTeacher.map((a) => a.correct), [0]);
     });
 
+    test('sending the same submission again returns the saved result', () async {
+      final repo = LocalQuizRepository();
+      final first = await _submit(repo, 'quiz-sample-101', [1, 1, 1], submissionId: 'run-1');
+      final again = await _submit(repo, 'quiz-sample-101', [1, 1, 1], submissionId: 'run-1');
+
+      expect(again.isGraded, isTrue);
+      expect(again.xpEarned, first.xpEarned);
+      expect(await repo.getAttemptsForStudent('student-1'), hasLength(1));
+    });
+
     test('a quiz past its due date refuses answers', () async {
       final repo = LocalQuizRepository();
       final quiz = await repo.createQuiz(
@@ -128,25 +179,64 @@ void main() {
       expect(user?.xp, 40, reason: 'XP comes from the server');
     });
 
-    test('practice retakes are left out of the teacher results', () async {
-      Map<String, dynamic> row(String id, int correct, bool? graded) => {
-            'id': id,
-            'quiz_id': 'q',
-            'student_id': _userId,
-            'answers': [1],
-            'correct': correct,
-            'incorrect': 0,
-            'skipped': 0,
-            'total': 2,
-            'xp_earned': 0,
-            'completed_at': '2026-12-01T00:00:00Z',
-            'is_graded': ?graded,
-          };
+    test('a failed profile refresh does not undo a finished quiz', () async {
+      final server = _FakeSupabase();
+      final auth = AuthController(SupabaseAuthRepository(server.client));
+      await auth.signUp(
+        email: 'sam@example.com',
+        password: 'password123',
+        displayName: 'Sam',
+        role: UserRole.student,
+      );
+      server.profilesDown = true;
+      await auth.syncStats(xp: 20, streak: 1, highScorePercent: 100);
+
+      expect(auth.state.user?.displayName, 'Sam');
+    });
+
+    Map<String, dynamic> attempt(String id, int correct, bool? graded) => {
+          'id': id,
+          'quiz_id': 'q',
+          'student_id': _userId,
+          'answers': [1],
+          'correct': correct,
+          'incorrect': 0,
+          'skipped': 0,
+          'total': 2,
+          'xp_earned': 0,
+          'completed_at': '2026-12-01T00:00:00Z',
+          'is_graded': ?graded,
+        };
+
+    test('the database, not the app, leaves out practice retakes', () async {
       final server = _FakeSupabase()
-        ..attempts = [row('retake', 2, false), row('first', 1, true), row('older', 0, null)];
+        ..attempts = [attempt('retake', 2, false), attempt('first', 1, true)];
       final attempts = await SupabaseQuizRepository(server.client).getAttemptsForQuiz('q');
 
-      expect(attempts.map((a) => a.id), ['first', 'older']);
+      expect(attempts.map((a) => a.id), ['first']);
+      expect(server.requests.single.url.queryParameters['is_graded'], 'eq.true');
+    });
+
+    test('teacher results still load before migration 004', () async {
+      final server = _FakeSupabase()
+        ..oldDatabase = true
+        ..attempts = [attempt('older', 0, null)];
+      final attempts = await SupabaseQuizRepository(server.client).getAttemptsForQuiz('q');
+
+      expect(attempts.map((a) => a.id), ['older']);
+    });
+
+    test('a submission carries its id to the server', () async {
+      final server = _FakeSupabase();
+      final result =
+          await _submit(SupabaseQuizRepository(server.client), 'q', [1], submissionId: 'run-1');
+      expect(result.attemptId, 'run-1');
+    });
+
+    test('students can still submit before migration 004', () async {
+      final server = _FakeSupabase()..oldDatabase = true;
+      final result = await _submit(SupabaseQuizRepository(server.client), 'q', [1]);
+      expect(result.xpEarned, 20);
     });
   });
 }

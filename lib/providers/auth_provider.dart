@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -148,13 +149,18 @@ class AuthController extends StateNotifier<AuthState> {
     required double highScorePercent,
   }) async {
     if (state.user == null) return;
-    final updated = await _repo.updateProfileStats(
-      xp: xp,
-      streak: streak,
-      lastActiveDate: lastActiveDate,
-      highScorePercent: highScorePercent,
-    );
-    if (updated != null) state = state.copyWith(user: updated);
+    try {
+      final updated = await _repo.updateProfileStats(
+        xp: xp,
+        streak: streak,
+        lastActiveDate: lastActiveDate,
+        highScorePercent: highScorePercent,
+      );
+      if (updated != null) state = state.copyWith(user: updated);
+    } catch (e) {
+      // The quiz is already saved, so keep the old numbers until the next refresh.
+      debugPrint('Could not refresh the profile: $e');
+    }
   }
 }
 

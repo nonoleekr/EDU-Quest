@@ -1,7 +1,9 @@
 import 'package:eduquest/app/eduquest_app.dart';
 import 'package:eduquest/data/repositories/auth_repository.dart';
 import 'package:eduquest/data/repositories/quiz_repository.dart';
+import 'package:eduquest/models/quiz.dart';
 import 'package:eduquest/models/question.dart';
+import 'package:eduquest/providers/auth_provider.dart';
 import 'package:eduquest/providers/preferences_provider.dart';
 import 'package:eduquest/providers/repository_providers.dart';
 import 'package:eduquest/theme/pixel_theme.dart';
@@ -34,8 +36,38 @@ List<Question> _testQuestions() {
   ];
 }
 
+/// Saves the first submission, then loses the reply on the way back.
+class _LostReplyQuizRepository extends LocalQuizRepository {
+  _LostReplyQuizRepository({super.authRepository});
+
+  bool _lostOne = false;
+
+  @override
+  Future<QuizSubmissionResult> submitQuizAttempt({
+    required String quizId,
+    required String studentId,
+    required String studentName,
+    required List<int?> selectedIndexes,
+    required String submissionId,
+  }) async {
+    final result = await super.submitQuizAttempt(
+      quizId: quizId,
+      studentId: studentId,
+      studentName: studentName,
+      selectedIndexes: selectedIndexes,
+      submissionId: submissionId,
+    );
+    if (!_lostOne) {
+      _lostOne = true;
+      throw Exception('Connection lost');
+    }
+    return result;
+  }
+}
+
 Future<ProviderContainer> _pumpApp(
   WidgetTester tester, {
+  LocalQuizRepository Function(LocalAuthRepository auth)? quizRepository,
   Size viewport = const Size(1280, 800),
 }) async {
   tester.view.physicalSize = viewport;
@@ -45,7 +77,8 @@ Future<ProviderContainer> _pumpApp(
 
   final questionRepo = FakeQuestionRepository()..seedWith(_testQuestions());
   final authRepo = LocalAuthRepository();
-  final quizRepo = LocalQuizRepository(authRepository: authRepo);
+  final quizRepo =
+      quizRepository?.call(authRepo) ?? LocalQuizRepository(authRepository: authRepo);
 
   final container = ProviderContainer(
     overrides: [
@@ -198,6 +231,35 @@ void main() {
     await tester.tap(find.text('Back to Home'));
     await tester.pumpAndSettle();
     expect(find.text('Join'), findsOneWidget);
+  });
+
+  testWidgets('Send Again after a lost reply shows the graded result, not a practice one',
+      (WidgetTester tester) async {
+    final container = await _pumpApp(
+      tester,
+      quizRepository: (auth) => _LostReplyQuizRepository(authRepository: auth),
+    );
+    final studentBtn = find.text('Demo Student');
+    await tester.ensureVisible(studentBtn);
+    await tester.tap(studentBtn);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'EDU101');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Begin Quiz'));
+    await tester.pump();
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz', 'Send Again']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    expect(find.text('Send Again'), findsNothing);
+    final student = container.read(authProvider).user!;
+    final attempts =
+        await container.read(quizRepositoryProvider).getAttemptsForStudent(student.id);
+    expect(attempts, hasLength(1));
+    expect(find.textContaining('ractice'), findsNothing);
   });
 
   testWidgets('Teacher demo login shows My Quizzes, Teacher Profile, and New Quiz editor',

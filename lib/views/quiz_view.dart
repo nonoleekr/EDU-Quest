@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:uuid/uuid.dart';
 
 import '../models/question.dart';
 import '../models/quiz.dart';
@@ -52,6 +53,9 @@ class _QuizViewState extends ConsumerState<QuizView> {
   int _xpEarned = 0;
   bool _isGraded = true;
   String? _submitError;
+
+  /// One per run of an assigned quiz, so "Send Again" is not a second attempt.
+  String _submissionId = '';
   int _secondsRemaining = QuizSessionService.timeLimitSeconds;
   Timer? _timer;
   String _sessionCategory = 'Mixed';
@@ -85,6 +89,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
     if (assigned != null) {
       setState(() {
         _assignedBundle = assigned;
+        _submissionId = const Uuid().v4();
         _sessionCategory = assigned.quiz.category;
         _questions = assigned.questions;
         _selectedIndexes = List<int?>.filled(assigned.questions.length, null);
@@ -253,6 +258,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
               studentId: authUser?.id ?? 'guest-student',
               studentName: authUser?.displayName ?? profile.name,
               selectedIndexes: _selectedIndexes,
+              submissionId: _submissionId,
             );
       } catch (e) {
         if (!mounted) return;

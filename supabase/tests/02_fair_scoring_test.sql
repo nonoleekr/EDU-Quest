@@ -44,6 +44,8 @@ select pg_temp.check_refused($$select public.submit_quiz_attempt('10000000-0000-
 select pg_temp.check_refused($$select public.submit_quiz_attempt('10000000-0000-0000-0000-000000000003', '[1,1]')$$, 'a quiz past its due date refuses answers');
 select pg_temp.check_refused($$select public.submit_quiz_attempt('10000000-0000-0000-0000-0000000000ff', '[1,1]')$$, 'a missing quiz refuses answers');
 
+select pg_temp.check_refused($$select public.submit_quiz_attempt('10000000-0000-0000-0000-000000000005', '[1,1]')$$, 'a quiz made by a student refuses answers');
+
 -- An honest first attempt
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
 select pg_temp.check_that((r ->> 'is_graded')::boolean and (r ->> 'xp_earned')::int = 40, 'an honest first attempt earns XP')
