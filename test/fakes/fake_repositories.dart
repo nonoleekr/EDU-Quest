@@ -1,3 +1,4 @@
+import 'package:eduquest/data/local/demo_store.dart';
 import 'package:eduquest/data/repositories/attempt_repository.dart';
 import 'package:eduquest/data/repositories/profile_repository.dart';
 import 'package:eduquest/data/repositories/question_repository.dart';
@@ -65,4 +66,17 @@ class FakeProfileRepository implements ProfileRepository {
 
   @override
   Future<void> save(UserProfile profile) async => _profile = profile;
+}
+
+class FakeDemoStore implements DemoStore {
+  final Map<String, String> values = {};
+
+  @override
+  String? read(String key) => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> clear() async => values.clear();
 }

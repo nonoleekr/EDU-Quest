@@ -6,11 +6,13 @@ import '../../models/quiz.dart';
 import '../../providers/quiz_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
+import '../../utils/format.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
 import '../../widgets/pixel/pixel_sprites.dart';
+import 'publish_quiz.dart';
 import 'question_manager_view.dart';
 import 'quiz_analytics_view.dart';
 import 'quiz_editor_view.dart';
@@ -170,40 +172,61 @@ class _TeacherQuizCard extends ConsumerWidget {
                 compact: true,
                 color: tokens.surfaceAlt,
                 textColor: tokens.ink,
-                label: '${quiz.questionCount} Qs',
+                label: questionCountLabel(quiz.questionCount),
               ),
               PixelBadge(
                 compact: true,
                 color: tokens.surfaceAlt,
                 textColor: tokens.ink,
                 leading: const PixelSpriteIcon(PixelSprite.hourglass, size: 14),
-                label: '${quiz.timeLimitSec}s',
+                label: formatMinutes(quiz.timeLimitSec),
               ),
               PixelBadge(
                 compact: true,
-                color: tokens.gold,
-                textColor: tokens.onGold,
+                // Students cannot join a draft, so its code is not offered for sharing yet.
+                color: quiz.isPublished ? tokens.gold : tokens.surfaceAlt,
+                textColor: quiz.isPublished ? tokens.onGold : tokens.mutedInk,
                 leading: const PixelSpriteIcon(PixelSprite.key, size: 14),
-                trailing: Icon(Icons.copy, size: 13, color: tokens.onGold),
-                label: 'Code: ${quiz.joinCode}',
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: quiz.joinCode));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Join code ${quiz.joinCode} copied!')),
-                  );
-                },
+                trailing:
+                    quiz.isPublished ? Icon(Icons.copy, size: 13, color: tokens.onGold) : null,
+                label: quiz.isPublished ? 'Code: ${quiz.joinCode}' : 'Code: after publishing',
+                onTap: quiz.isPublished
+                    ? () {
+                        Clipboard.setData(ClipboardData(text: quiz.joinCode));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Join code ${quiz.joinCode} copied!')),
+                        );
+                      }
+                    : null,
               ),
             ],
           ),
+          if (!quiz.isPublished) ...[
+            const SizedBox(height: 10),
+            Text(
+              quiz.questionCount == 0
+                  ? 'Add a question, then publish. Students can\'t join a draft.'
+                  : 'Ready to publish? Students can\'t join a draft.',
+              style: PixelTheme.bodyStyle(13, color: tokens.ink, weight: FontWeight.w600),
+            ),
+          ],
           const Divider(height: 22),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (!quiz.isPublished && quiz.questionCount > 0)
+                PixelButton(
+                  label: 'Publish',
+                  compact: true,
+                  onPressed: () => publishQuiz(context, ref, quiz),
+                ),
               PixelButton(
                 label: 'Questions',
                 compact: true,
-                variant: PixelButtonVariant.secondary,
+                variant: quiz.isPublished || quiz.questionCount > 0
+                    ? PixelButtonVariant.secondary
+                    : PixelButtonVariant.primary,
                 onPressed: () async {
                   await Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => QuestionManagerView(quiz: quiz)),
@@ -225,7 +248,8 @@ class _TeacherQuizCard extends ConsumerWidget {
               PixelButton(
                 label: 'Results',
                 compact: true,
-                variant: PixelButtonVariant.primary,
+                variant:
+                    quiz.isPublished ? PixelButtonVariant.primary : PixelButtonVariant.outline,
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => QuizAnalyticsView(quiz: quiz)),

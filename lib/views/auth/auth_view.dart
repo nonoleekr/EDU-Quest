@@ -51,6 +51,40 @@ class _AuthViewState extends ConsumerState<AuthView> {
     }
   }
 
+  Future<void> _resetDemo() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reset the demo?', style: PixelTheme.displayStyle(16, color: ctx.pixel.ink)),
+        content: Text(
+          'This deletes the demo accounts, quizzes and results you made on this device.',
+          style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+        ),
+        actions: [
+          PixelButton(
+            label: 'Cancel',
+            compact: true,
+            variant: PixelButtonVariant.outline,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          PixelButton(
+            label: 'Reset',
+            compact: true,
+            variant: PixelButtonVariant.danger,
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(demoStoreProvider)?.clear();
+    if (!mounted) return;
+    ref.invalidate(authRepositoryProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('The demo is back to how it started.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -117,9 +151,13 @@ class _AuthViewState extends ConsumerState<AuthView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SegmentedButton<bool>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: false, label: Text('Sign In')),
-              ButtonSegment(value: true, label: Text('Create Account')),
+              ButtonSegment(
+                value: true,
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text('Create Account')),
+              ),
             ],
             selected: {_isSignUp},
             onSelectionChanged: (set) {
@@ -211,13 +249,14 @@ class _AuthViewState extends ConsumerState<AuthView> {
               style: PixelTheme.displayStyle(11, color: tokens.mutedInk),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PixelButton(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final buttons = [
+                  PixelButton(
                     label: 'Demo Teacher',
                     variant: PixelButtonVariant.secondary,
                     compact: true,
+                    expand: true,
                     icon: const PixelSpriteIcon(PixelSprite.teacherAvatar, size: 16),
                     onPressed: authState.isLoading
                         ? null
@@ -226,13 +265,11 @@ class _AuthViewState extends ConsumerState<AuthView> {
                               password: 'password123',
                             ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: PixelButton(
+                  PixelButton(
                     label: 'Demo Student',
                     variant: PixelButtonVariant.gold,
                     compact: true,
+                    expand: true,
                     icon: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 16),
                     onPressed: authState.isLoading
                         ? null
@@ -241,8 +278,30 @@ class _AuthViewState extends ConsumerState<AuthView> {
                               password: 'password123',
                             ),
                   ),
-                ),
-              ],
+                ];
+                // Side by side, a phone cuts the labels off.
+                if (constraints.maxWidth < 340) {
+                  return Column(
+                    children: [buttons[0], const SizedBox(height: 8), buttons[1]],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: buttons[0]),
+                    const SizedBox(width: 8),
+                    Expanded(child: buttons[1]),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: authState.isLoading ? null : _resetDemo,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(
+                'Reset demo data',
+                style: PixelTheme.bodyStyle(12, color: tokens.mutedInk, weight: FontWeight.w700),
+              ),
             ),
           ],
           const SizedBox(height: 10),

@@ -42,7 +42,7 @@ A **16-bit Cozy Classroom RPG** education quiz platform built with **Flutter**, 
 ### Design & Security Highlights
 - **16-Bit Pixel RPG Design System ([docs/DESIGN.md](docs/DESIGN.md)):** Daylight Scroll (Light) & Dungeon Night (Dark) `ThemeExtension` tokens, bundled `Silkscreen` + `Plus Jakarta Sans` typography, custom `CustomPainter` pixel sprites, adaptive Navigation Rail (desktop) / Bottom Nav (mobile), and pure-Dart synthesized 8-bit chiptune SFX toggle.
 - **Anti-Cheat Server-Side Grading:** Row Level Security (RLS) prevents students from reading `questions.correct_index` or unpublished quizzes directly; `get_quiz_for_student` and `submit_quiz_attempt` Postgres RPCs handle quiz delivery and grading securely.
-- **Zero-Setup Local Demo Mode:** Runs out of the box without cloud keys using pre-seeded Demo Teacher, Demo Student, and sample quiz `EDU101`.
+- **Zero-Setup Local Demo Mode:** Runs out of the box without cloud keys using pre-seeded Demo Teacher, Demo Student, and sample quiz `EDU101`. Your demo accounts, quizzes, and results stay on your device after a refresh. Passwords are never saved. Use **Reset demo data** on the login screen to start again.
 
 ---
 
@@ -80,7 +80,7 @@ EduQuest/
 │   └── widgets/pixel/                # PixelPanel, PixelButton, PixelBadge, PixelProgressBar, PixelSprites
 ├── supabase/migrations/              # PostgreSQL schema, RLS, RPCs, profile trigger & grants
 ├── docs/                             # DESIGN.md + README screenshots
-├── test/                             # Unit & widget E2E tests (34 tests)
+├── test/                             # Unit & widget E2E tests
 └── .github/workflows/ci.yml          # Automated analyze + test CI
 ```
 
@@ -88,7 +88,7 @@ EduQuest/
 
 ## Getting Started
 
-Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install).
+Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.12.1 or newer (tested with Flutter 3.44.1). Run `flutter --version` to check yours.
 
 ### 1. Run Locally in Demo Mode (No Setup Required)
 

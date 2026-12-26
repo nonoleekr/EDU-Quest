@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_user.dart';
+import '../local/demo_store.dart';
 
 abstract class AuthRepository {
   AppUser? get currentUser;
@@ -37,12 +38,18 @@ abstract class AuthRepository {
   List<AppUser> getAllUsersSync();
 }
 
-/// In-memory multi-role auth repository used when Supabase env vars are not
-/// configured (and in widget tests), pre-seeded with a demo Teacher and Student.
+/// Multi-role auth repository used when Supabase env vars are not configured
+/// (and in widget tests), pre-seeded with a demo Teacher and Student. With a
+/// [store], people stay signed in after a page refresh.
 class LocalAuthRepository implements AuthRepository {
-  LocalAuthRepository() {
+  LocalAuthRepository({this.store}) {
     _seedDemoAccounts();
+    _restore();
   }
+
+  static const _storeKey = 'auth';
+
+  final DemoStore? store;
 
   final Map<String, _LocalAccount> _accountsByEmail = {};
   final StreamController<AppUser?> _controller = StreamController<AppUser?>.broadcast();
@@ -68,6 +75,31 @@ class LocalAuthRepository implements AuthRepository {
     _accountsByEmail[student.email] = _LocalAccount(user: student, password: 'password123');
   }
 
+  void _restore() {
+    final saved = store?.readJson(_storeKey, (json) {
+      final current = json['current'] as Map<String, dynamic>?;
+      return (
+        users: [
+          for (final user in json['users'] as List) AppUser.fromJson(user as Map<String, dynamic>),
+        ],
+        current: current == null ? null : AppUser.fromJson(current),
+      );
+    });
+    if (saved == null) return;
+    for (final user in saved.users) {
+      _accountsByEmail[user.email] =
+          _LocalAccount(user: user, password: _accountsByEmail[user.email]?.password);
+    }
+    _currentUser = saved.current;
+  }
+
+  /// Saves everything except passwords. People reuse real ones, and anyone using
+  /// this browser could read them.
+  Future<void> _save() async => store?.writeJson(_storeKey, {
+        'users': [for (final user in getAllUsersSync()) user.toJson()],
+        'current': _currentUser?.toJson(),
+      });
+
   @override
   AppUser? get currentUser => _currentUser;
 
@@ -91,18 +123,21 @@ class LocalAuthRepository implements AuthRepository {
     if (displayName.trim().isEmpty) {
       throw Exception('Display name is required.');
     }
-    if (_accountsByEmail.containsKey(normalized)) {
+    // An account from before a refresh has no password, so creating it again reopens it.
+    final existing = _accountsByEmail[normalized];
+    if (existing?.password != null) {
       throw Exception('An account with this email already exists.');
     }
 
     final user = AppUser(
-      id: 'user-${DateTime.now().microsecondsSinceEpoch}',
+      id: existing?.user.id ?? 'user-${DateTime.now().microsecondsSinceEpoch}',
       email: normalized,
       displayName: displayName.trim(),
       role: role,
     );
     _accountsByEmail[normalized] = _LocalAccount(user: user, password: password);
     _currentUser = user;
+    await _save();
     _controller.add(user);
     return user;
   }
@@ -114,10 +149,16 @@ class LocalAuthRepository implements AuthRepository {
   }) async {
     final normalized = email.trim().toLowerCase();
     final record = _accountsByEmail[normalized];
+    if (record != null && record.password == null) {
+      throw Exception(
+        'Demo mode does not save passwords. Use Create Account with the same email to get back in.',
+      );
+    }
     if (record == null || record.password != password) {
       throw Exception('Invalid email or password.');
     }
     _currentUser = record.user;
+    await _save();
     _controller.add(record.user);
     return record.user;
   }
@@ -125,6 +166,7 @@ class LocalAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     _currentUser = null;
+    await _save();
     _controller.add(null);
   }
 
@@ -138,6 +180,7 @@ class LocalAuthRepository implements AuthRepository {
       isGuest: true,
     );
     _currentUser = guest;
+    await _save();
     _controller.add(guest);
     return guest;
   }
@@ -162,6 +205,7 @@ class LocalAuthRepository implements AuthRepository {
     if (existing != null) {
       _accountsByEmail[user.email] = _LocalAccount(user: updated, password: existing.password);
     }
+    await _save();
     _controller.add(updated);
     return updated;
   }
@@ -174,7 +218,8 @@ class _LocalAccount {
   _LocalAccount({required this.user, required this.password});
 
   final AppUser user;
-  final String password;
+  /// Null for an account made before the page was refreshed.
+  final String? password;
 }
 
 /// Cloud-backed auth repository using Supabase Auth + `profiles` table.

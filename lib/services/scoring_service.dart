@@ -57,6 +57,6 @@ class ScoringService {
     if (percent >= 90) return 'Excellent';
     if (percent >= 70) return 'Good';
     if (percent >= 50) return 'Fair';
-    return 'Needs Improvement';
+    return 'Keep Practicing';
   }
 }
