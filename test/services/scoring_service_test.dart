@@ -47,7 +47,7 @@ void main() {
       );
       expect(
         ScoringService.calculate(questions: questions, selectedIndexes: answersWithCorrect(2)).feedback,
-        'Needs Improvement',
+        'Keep Practicing',
       );
     });
 
@@ -55,7 +55,7 @@ void main() {
       final result = ScoringService.calculate(questions: const [], selectedIndexes: const []);
       expect(result.total, 0);
       expect(result.percent, 0.0);
-      expect(result.feedback, 'Needs Improvement');
+      expect(result.feedback, 'Keep Practicing');
     });
   });
 }

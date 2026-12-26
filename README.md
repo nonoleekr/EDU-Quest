@@ -80,7 +80,7 @@ EduQuest/
 │   └── widgets/pixel/                # PixelPanel, PixelButton, PixelBadge, PixelProgressBar, PixelSprites
 ├── supabase/migrations/              # PostgreSQL schema, RLS, RPCs, profile trigger & grants
 ├── docs/                             # DESIGN.md + README screenshots
-├── test/                             # Unit & widget E2E tests (34 tests)
+├── test/                             # Unit & widget E2E tests
 └── .github/workflows/ci.yml          # Automated analyze + test CI
 ```
 
@@ -88,7 +88,7 @@ EduQuest/
 
 ## Getting Started
 
-Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install).
+Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.12.1 or newer (tested with Flutter 3.44.1). Run `flutter --version` to check yours.
 
 ### 1. Run Locally in Demo Mode (No Setup Required)
 
