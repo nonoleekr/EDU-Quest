@@ -5,6 +5,7 @@ import '../../models/question.dart';
 import '../../models/quiz.dart';
 import '../../services/quiz_authoring_service.dart';
 import '../../services/scoring_service.dart';
+import '../local/demo_store.dart';
 import 'auth_repository.dart';
 
 abstract class QuizRepository {
@@ -54,18 +55,67 @@ abstract class QuizRepository {
   Future<List<AppUser>> getGlobalLeaderboard();
 }
 
-/// In-memory quiz repository for local/offline multi-role testing & widget tests.
-/// Pre-seeded with one published Teacher quiz (join code: EDU101).
+/// Quiz repository for local/offline multi-role testing & widget tests.
+/// Pre-seeded with one published Teacher quiz (join code: EDU101). With a
+/// [store], quizzes and results survive a page refresh.
 class LocalQuizRepository implements QuizRepository {
-  LocalQuizRepository({this.authRepository}) {
+  LocalQuizRepository({this.authRepository, this.store}) {
     _seedSampleQuiz();
+    _restore();
   }
 
+  static const _storeKey = 'quizzes';
+
   final AuthRepository? authRepository;
+  final DemoStore? store;
   final Map<String, Quiz> _quizzes = {};
   final Map<String, List<Question>> _questionsByQuiz = {};
   final List<QuizAttemptRecord> _attempts = [];
   final Map<String, QuizSubmissionResult> _submissions = {};
+
+  void _restore() {
+    final saved = store?.readJson(_storeKey, (json) => (
+          quizzes: [
+            for (final quiz in json['quizzes'] as List) Quiz.fromJson(quiz as Map<String, dynamic>),
+          ],
+          questions: [
+            for (final question in json['questions'] as List)
+              Question.fromJson(question as Map<String, dynamic>),
+          ],
+          attempts: [
+            for (final attempt in json['attempts'] as List)
+              QuizAttemptRecord.fromJson(attempt as Map<String, dynamic>),
+          ],
+        ));
+    if (saved == null) return;
+    _quizzes
+      ..clear()
+      ..addAll({for (final quiz in saved.quizzes) quiz.id: quiz});
+    _questionsByQuiz
+      ..clear()
+      ..addAll({
+        for (final id in _quizzes.keys)
+          id: [
+            for (final question in saved.questions)
+              if (question.quizId == id) question,
+          ],
+      });
+    _attempts.addAll(saved.attempts);
+  }
+
+  Future<void> _save() async => store?.writeJson(_storeKey, {
+        'quizzes': [for (final quiz in _quizzes.values) quiz.toJson()],
+        'questions': [
+          for (final MapEntry(key: quizId, value: questions) in _questionsByQuiz.entries)
+            for (final question in questions)
+              {
+                ...question.toSupabaseJson(quizId),
+                'id': question.id,
+                'category': question.category,
+              },
+        ],
+        'attempts': [for (final attempt in _attempts) attempt.toJson()],
+      });
 
   void _seedSampleQuiz() {
     const quizId = 'quiz-sample-101';
@@ -159,6 +209,7 @@ class LocalQuizRepository implements QuizRepository {
     );
     _quizzes[id] = quiz;
     _questionsByQuiz[id] = [];
+    await _save();
     return quiz;
   }
 
@@ -166,6 +217,7 @@ class LocalQuizRepository implements QuizRepository {
   Future<Quiz> updateQuiz(Quiz quiz) async {
     final updated = quiz.copyWith(questionCount: _questionsByQuiz[quiz.id]?.length ?? 0);
     _quizzes[quiz.id] = updated;
+    await _save();
     return updated;
   }
 
@@ -174,6 +226,7 @@ class LocalQuizRepository implements QuizRepository {
     _quizzes.remove(quizId);
     _questionsByQuiz.remove(quizId);
     _attempts.removeWhere((a) => a.quizId == quizId);
+    await _save();
   }
 
   @override
@@ -195,6 +248,7 @@ class LocalQuizRepository implements QuizRepository {
     } else {
       list.add(saved);
     }
+    await _save();
     return saved;
   }
 
@@ -209,11 +263,13 @@ class LocalQuizRepository implements QuizRepository {
         orderIndex: list.length,
       ));
     }
+    await _save();
   }
 
   @override
   Future<void> deleteQuizQuestion(String quizId, String questionId) async {
     _questionsByQuiz[quizId]?.removeWhere((q) => q.id == questionId);
+    await _save();
   }
 
   @override
@@ -269,6 +325,7 @@ class LocalQuizRepository implements QuizRepository {
       isGraded: isGraded,
     );
     _attempts.add(record);
+    await _save();
 
     return _submissions[submissionId] = QuizSubmissionResult(
       attemptId: submissionId,

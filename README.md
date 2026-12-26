@@ -42,7 +42,7 @@ A **16-bit Cozy Classroom RPG** education quiz platform built with **Flutter**, 
 ### Design & Security Highlights
 - **16-Bit Pixel RPG Design System ([docs/DESIGN.md](docs/DESIGN.md)):** Daylight Scroll (Light) & Dungeon Night (Dark) `ThemeExtension` tokens, bundled `Silkscreen` + `Plus Jakarta Sans` typography, custom `CustomPainter` pixel sprites, adaptive Navigation Rail (desktop) / Bottom Nav (mobile), and pure-Dart synthesized 8-bit chiptune SFX toggle.
 - **Anti-Cheat Server-Side Grading:** Row Level Security (RLS) prevents students from reading `questions.correct_index` or unpublished quizzes directly; `get_quiz_for_student` and `submit_quiz_attempt` Postgres RPCs handle quiz delivery and grading securely.
-- **Zero-Setup Local Demo Mode:** Runs out of the box without cloud keys using pre-seeded Demo Teacher, Demo Student, and sample quiz `EDU101`.
+- **Zero-Setup Local Demo Mode:** Runs out of the box without cloud keys using pre-seeded Demo Teacher, Demo Student, and sample quiz `EDU101`. Your demo accounts, quizzes, and results stay on your device after a refresh. Passwords are never saved. Use **Reset demo data** on the login screen to start again.
 
 ---
 

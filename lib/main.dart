@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/eduquest_app.dart';
+import 'data/local/demo_store.dart';
 import 'data/local/hive_boxes.dart';
 import 'data/repositories/question_repository.dart';
 import 'providers/repository_providers.dart';
@@ -26,10 +27,13 @@ void main() async {
       supabaseReady = true;
     }
 
+    final demoStore = supabaseReady ? null : await HiveDemoStore.open();
+
     runApp(
       ProviderScope(
         overrides: [
           isSupabaseConfiguredProvider.overrideWithValue(supabaseReady),
+          demoStoreProvider.overrideWithValue(demoStore),
         ],
         child: const EduQuestApp(),
       ),
