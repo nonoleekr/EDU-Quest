@@ -74,6 +74,19 @@ class AppUser {
           ? DateTime.tryParse(json['last_active_date'] as String)
           : null,
       highScorePercent: (json['high_score_percent'] as num?)?.toDouble() ?? 0,
+      isGuest: (json['is_guest'] as bool?) ?? false,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'email': email,
+        'display_name': displayName,
+        'role': role.value,
+        'xp': xp,
+        'streak': streak,
+        'last_active_date': lastActiveDate?.toIso8601String(),
+        'high_score_percent': highScorePercent,
+        'is_guest': isGuest,
+      };
 }
