@@ -3,10 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/app_user.dart';
 import '../../models/question.dart';
 import '../../models/quiz.dart';
+import '../../models/study_guide.dart';
 import '../../services/quiz_authoring_service.dart';
 import '../../services/scoring_service.dart';
 import '../local/demo_store.dart';
 import 'auth_repository.dart';
+import 'study_guide_repository.dart';
 
 abstract class QuizRepository {
   Future<List<Quiz>> getTeacherQuizzes(String teacherId);
@@ -59,7 +61,7 @@ abstract class QuizRepository {
 /// Pre-seeded with one published Teacher quiz (join code: EDU101). With a
 /// [store], quizzes and results survive a page refresh.
 class LocalQuizRepository implements QuizRepository {
-  LocalQuizRepository({this.authRepository, this.store}) {
+  LocalQuizRepository({this.authRepository, this.store, this.studyGuideRepository}) {
     _seedSampleQuiz();
     _restore();
   }
@@ -68,6 +70,7 @@ class LocalQuizRepository implements QuizRepository {
 
   final AuthRepository? authRepository;
   final DemoStore? store;
+  final StudyGuideRepository? studyGuideRepository;
   final Map<String, Quiz> _quizzes = {};
   final Map<String, List<Question>> _questionsByQuiz = {};
   final List<QuizAttemptRecord> _attempts = [];
@@ -283,9 +286,14 @@ class LocalQuizRepository implements QuizRepository {
     final questions = (_questionsByQuiz[quiz.id] ?? const [])
         .map((q) => q.copyWith(correctIndex: -1, explanation: ''))
         .toList();
+    final studyGuide = await studyGuideRepository?.getGuideForQuiz(
+      quiz.id,
+      publishedOnly: true,
+    );
     return StudentQuizBundle(
       quiz: quiz.copyWith(questionCount: questions.length),
       questions: questions,
+      studyGuide: studyGuide,
     );
   }
 
@@ -518,9 +526,14 @@ class SupabaseQuizRepository implements QuizRepository {
     final questions = (map['questions'] as List)
         .map((q) => Question.fromJson(Map<String, dynamic>.from(q as Map)))
         .toList();
+    final rawGuide = map['study_guide'];
+    final studyGuide = rawGuide is Map
+        ? StudyGuide.fromJson(Map<String, dynamic>.from(rawGuide))
+        : null;
     return StudentQuizBundle(
       quiz: quiz.copyWith(questionCount: questions.length),
       questions: questions,
+      studyGuide: studyGuide,
     );
   }
 

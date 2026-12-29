@@ -1,4 +1,5 @@
 import 'question.dart';
+import 'study_guide.dart';
 
 class Quiz {
   const Quiz({
@@ -102,10 +103,12 @@ class StudentQuizBundle {
   const StudentQuizBundle({
     required this.quiz,
     required this.questions,
+    this.studyGuide,
   });
 
   final Quiz quiz;
   final List<Question> questions;
+  final StudyGuide? studyGuide;
 }
 
 class QuestionReview {
