@@ -51,6 +51,40 @@ class _AuthViewState extends ConsumerState<AuthView> {
     }
   }
 
+  Future<void> _resetDemo() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reset the demo?', style: PixelTheme.displayStyle(16, color: ctx.pixel.ink)),
+        content: Text(
+          'This deletes the demo accounts, quizzes and results you made on this device.',
+          style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+        ),
+        actions: [
+          PixelButton(
+            label: 'Cancel',
+            compact: true,
+            variant: PixelButtonVariant.outline,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          PixelButton(
+            label: 'Reset',
+            compact: true,
+            variant: PixelButtonVariant.danger,
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(demoStoreProvider)?.clear();
+    if (!mounted) return;
+    ref.invalidate(authRepositoryProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('The demo is back to how it started.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -243,6 +277,15 @@ class _AuthViewState extends ConsumerState<AuthView> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: authState.isLoading ? null : _resetDemo,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(
+                'Reset demo data',
+                style: PixelTheme.bodyStyle(12, color: tokens.mutedInk, weight: FontWeight.w700),
+              ),
             ),
           ],
           const SizedBox(height: 10),

@@ -1,10 +1,12 @@
 import 'package:eduquest/app/eduquest_app.dart';
+import 'package:eduquest/data/local/demo_store.dart';
 import 'package:eduquest/data/repositories/auth_repository.dart';
 import 'package:eduquest/data/repositories/quiz_repository.dart';
 import 'package:eduquest/models/quiz.dart';
 import 'package:eduquest/models/question.dart';
 import 'package:eduquest/providers/auth_provider.dart';
 import 'package:eduquest/providers/preferences_provider.dart';
+import 'package:eduquest/providers/quiz_providers.dart';
 import 'package:eduquest/providers/repository_providers.dart';
 import 'package:eduquest/theme/pixel_theme.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +70,7 @@ class _LostReplyQuizRepository extends LocalQuizRepository {
 Future<ProviderContainer> _pumpApp(
   WidgetTester tester, {
   LocalQuizRepository Function(LocalAuthRepository auth)? quizRepository,
+  DemoStore? store,
   Size viewport = const Size(1280, 800),
 }) async {
   tester.view.physicalSize = viewport;
@@ -76,7 +79,7 @@ Future<ProviderContainer> _pumpApp(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final questionRepo = FakeQuestionRepository()..seedWith(_testQuestions());
-  final authRepo = LocalAuthRepository();
+  final authRepo = LocalAuthRepository(store: store);
   final quizRepo =
       quizRepository?.call(authRepo) ?? LocalQuizRepository(authRepository: authRepo);
 
@@ -86,8 +89,10 @@ Future<ProviderContainer> _pumpApp(
       questionRepositoryProvider.overrideWithValue(questionRepo),
       attemptRepositoryProvider.overrideWithValue(FakeAttemptRepository()),
       profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
-      authRepositoryProvider.overrideWithValue(authRepo),
-      quizRepositoryProvider.overrideWithValue(quizRepo),
+      demoStoreProvider.overrideWithValue(store),
+      // With a store, the app builds its own repositories, as it does after a refresh.
+      if (store == null) authRepositoryProvider.overrideWithValue(authRepo),
+      if (store == null) quizRepositoryProvider.overrideWithValue(quizRepo),
     ],
   );
   addTearDown(container.dispose);
@@ -287,6 +292,85 @@ void main() {
 
     expect(find.text('Create Quiz'), findsWidgets);
     expect(find.text('Save & Add Questions'), findsOneWidget);
+  });
+
+  testWidgets('A refresh keeps the demo teacher signed in until the demo is reset',
+      (WidgetTester tester) async {
+    final store = FakeDemoStore();
+    await _pumpApp(tester, store: store);
+    await tester.tap(find.text('Demo Teacher'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox());
+    final container = await _pumpApp(tester, store: store);
+    expect(find.text('EduQuest · Teacher'), findsOneWidget);
+    expect(find.text('Demo Teacher'), findsNothing);
+
+    await container.read(quizRepositoryProvider).deleteQuiz('quiz-sample-101');
+    await container.read(authProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reset demo data'));
+    await tester.tap(find.text('Reset demo data'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(store.values, isEmpty);
+    expect(await container.read(quizRepositoryProvider).joinQuizByCode('EDU101'), isNotNull);
+  });
+
+  for (final viewport in const [Size(1280, 800), Size(375, 812)]) {
+    testWidgets('A draft quiz leads the teacher to publish it at ${viewport.width.toInt()} px',
+        (WidgetTester tester) async {
+      final container = await _pumpApp(tester, viewport: viewport);
+      await container
+          .read(authProvider.notifier)
+          .signIn(email: 'teacher@eduquest.demo', password: 'password123');
+      final repo = container.read(quizRepositoryProvider);
+      final quiz = await repo.createQuiz(
+        teacherId: 'teacher-demo-1',
+        teacherName: 'Ms. Ada Lovelace',
+        title: 'My first quiz',
+        description: '',
+        category: 'Science',
+        timeLimitSec: 120,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining(quiz.joinCode), findsNothing);
+      expect(find.textContaining('Add a question, then publish'), findsOneWidget);
+      expect(find.text('Publish'), findsNothing);
+
+      await tester.tap(find.text('Questions').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This quiz is a draft'), findsOneWidget);
+      expect(find.text('Publish Quiz'), findsNothing);
+
+      await repo.saveQuizQuestion(quiz.id, _testQuestions().first.copyWith(id: ''));
+      container.invalidate(quizQuestionsProvider(quiz.id));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish Quiz'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This quiz is a draft'), findsNothing);
+      expect(find.textContaining('join with code ${quiz.joinCode}'), findsOneWidget);
+      expect(await repo.joinQuizByCode(quiz.joinCode), isNotNull);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Code: ${quiz.joinCode}'), findsOneWidget);
+    });
+  }
+
+  testWidgets('A draft with questions can be published from its card', (WidgetTester tester) async {
+    final container = await _pumpApp(tester);
+    final repo = container.read(quizRepositoryProvider);
+    final sample = (await repo.getTeacherQuizzes('teacher-demo-1')).single;
+    await repo.updateQuiz(sample.copyWith(isPublished: false));
+    await tester.tap(find.text('Demo Teacher'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EDU101'), findsNothing);
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Code: EDU101'), findsOneWidget);
+    expect(find.text('Publish'), findsNothing);
   });
 
   testWidgets('Theme defaults to Daylight Scroll light mode and toggles to Dungeon Night',

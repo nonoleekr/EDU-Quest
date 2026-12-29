@@ -88,6 +88,14 @@ class Quiz {
         'is_published': isPublished,
         'due_at': dueAt?.toIso8601String(),
       };
+
+  /// Everything [Quiz.fromJson] reads, for saving on the device.
+  Map<String, dynamic> toJson() => {
+        ...toInsertJson(),
+        'id': id,
+        'teacher_name': teacherName,
+        'created_at': createdAt.toIso8601String(),
+      };
 }
 
 class StudentQuizBundle {
@@ -176,6 +184,38 @@ class QuizAttemptRecord {
   final int xpEarned;
   final DateTime completedAt;
   final bool isGraded;
+
+  factory QuizAttemptRecord.fromJson(Map<String, dynamic> json) {
+    return QuizAttemptRecord(
+      id: json['id'] as String,
+      quizId: json['quiz_id'] as String,
+      studentId: json['student_id'] as String,
+      studentName: json['student_name'] as String,
+      answers: List<int?>.from(json['answers'] as List),
+      correct: json['correct'] as int,
+      incorrect: json['incorrect'] as int,
+      skipped: json['skipped'] as int,
+      total: json['total'] as int,
+      xpEarned: json['xp_earned'] as int,
+      completedAt: DateTime.parse(json['completed_at'] as String),
+      isGraded: json['is_graded'] as bool,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'quiz_id': quizId,
+        'student_id': studentId,
+        'student_name': studentName,
+        'answers': answers,
+        'correct': correct,
+        'incorrect': incorrect,
+        'skipped': skipped,
+        'total': total,
+        'xp_earned': xpEarned,
+        'completed_at': completedAt.toIso8601String(),
+        'is_graded': isGraded,
+      };
 
   double get percent => total == 0 ? 0 : (correct / total) * 100;
 }

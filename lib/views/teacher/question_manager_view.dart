@@ -14,6 +14,7 @@ import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
 import '../../widgets/pixel/pixel_sprites.dart';
 import '../../widgets/pixel/pixel_text_field.dart';
+import 'publish_quiz.dart';
 import 'question_import_dialog.dart';
 
 class QuestionManagerView extends ConsumerStatefulWidget {
@@ -27,6 +28,49 @@ class QuestionManagerView extends ConsumerStatefulWidget {
 
 class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
   String _searchQuery = '';
+  late Quiz _quiz = widget.quiz;
+  bool _publishing = false;
+
+  Future<void> _publish() async {
+    setState(() => _publishing = true);
+    final published = await publishQuiz(context, ref, _quiz);
+    if (!mounted) return;
+    setState(() {
+      _quiz = published ?? _quiz;
+      _publishing = false;
+    });
+  }
+
+  Widget _buildDraftNotice(PixelThemeTokens tokens, {required bool hasQuestions}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: PixelPanel(
+        color: tokens.surfaceAlt,
+        padding: const EdgeInsets.all(12),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              hasQuestions
+                  ? 'This quiz is a draft. Publish it so students can join.'
+                  : 'This quiz is a draft. Add a question, then publish it so students can join.',
+              style: PixelTheme.bodyStyle(13, color: tokens.ink, weight: FontWeight.w600),
+            ),
+            if (hasQuestions)
+              PixelButton(
+                label: 'Publish Quiz',
+                compact: true,
+                isLoading: _publishing,
+                onPressed: _publishing ? null : _publish,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +128,8 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
 
               return Column(
                 children: [
+                  if (!_quiz.isPublished)
+                    _buildDraftNotice(tokens, hasQuestions: allQuestions.isNotEmpty),
                   if (allQuestions.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
