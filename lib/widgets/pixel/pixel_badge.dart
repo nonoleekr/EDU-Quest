@@ -50,12 +50,14 @@ class PixelBadge extends StatelessWidget {
             leading!,
             const SizedBox(width: 8),
           ],
-          Text(
-            label,
-            style: PixelTheme.displayStyle(
-              compact ? 11 : 12,
-              color: fg,
-              weight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              style: PixelTheme.displayStyle(
+                compact ? 11 : 12,
+                color: fg,
+                weight: FontWeight.w700,
+              ),
             ),
           ),
           if (trailing != null) ...[

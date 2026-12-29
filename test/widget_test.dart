@@ -192,10 +192,11 @@ void main() {
     expect(find.text('Answer Review'), findsOneWidget);
     expect(find.text('Back to Home'), findsOneWidget);
     expect(find.text('+60 XP Earned'), findsOneWidget);
+    expect(find.text('Your answer: .py'), findsOneWidget);
 
     // A second run is practice, and the results say so.
-    await tester.ensureVisible(find.text('Try Again'));
-    await tester.tap(find.text('Try Again'));
+    await tester.ensureVisible(find.text('Practice Again'));
+    await tester.tap(find.text('Practice Again'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Begin Quiz'));
     await tester.pump();
@@ -204,8 +205,65 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
     }
-    expect(find.text('+0 XP Earned'), findsOneWidget);
+    expect(find.textContaining('XP Earned'), findsNothing);
+    expect(find.text('Keep Practicing'), findsOneWidget);
+    expect(find.text('Your answer: Skipped'), findsNWidgets(3));
     expect(find.textContaining('Practice run'), findsOneWidget);
+  });
+
+  testWidgets('The join code box takes 6 letters or numbers and clears its error',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+    final box = find.byType(TextField).first;
+    await tester.enterText(box, ' zz-z 999DU101');
+    expect(find.text('zzz999'), findsOneWidget);
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No published quiz found'), findsOneWidget);
+    await tester.enterText(box, 'EDU');
+    await tester.pump();
+    expect(find.textContaining('No published quiz found'), findsNothing);
+  });
+
+  testWidgets('Quiz form errors sit beside the field and clear when it is fixed',
+      (WidgetTester tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.text('Demo Teacher'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 Questions'), findsOneWidget);
+    expect(find.text('2:00'), findsOneWidget);
+    await tester.tap(find.text('New Quiz'));
+    await tester.pumpAndSettle();
+    final title = find.widgetWithText(TextField, 'Quiz Title');
+    final time = find.widgetWithText(TextField, 'Time Limit (seconds)');
+    await tester.enterText(time, 'soon');
+    await tester.ensureVisible(find.text('Save & Add Questions'));
+    await tester.tap(find.text('Save & Add Questions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz title is required.'), findsOneWidget);
+    expect(find.text('Enter the seconds as a number above 0.'), findsOneWidget);
+    await tester.enterText(title, 'My first quiz');
+    await tester.enterText(time, '90');
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz title is required.'), findsNothing);
+    expect(find.text('Enter the seconds as a number above 0.'), findsNothing);
+  });
+
+  testWidgets('On a phone the demo buttons stack and the student top bar has room for the name',
+      (WidgetTester tester) async {
+    await _pumpApp(tester, viewport: const Size(375, 812));
+    final teacher = tester.getRect(find.text('Demo Teacher'));
+    final student = tester.getRect(find.text('Demo Student'));
+    expect(student.top, greaterThan(teacher.bottom));
+    await tester.ensureVisible(find.text('Demo Student'));
+    await tester.tap(find.text('Demo Student'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Sign Out'), findsNothing);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign Out / Switch Role'), findsOneWidget);
   });
 
   testWidgets('A refused submission explains why and lets the student retry or leave',
@@ -264,7 +322,7 @@ void main() {
     final attempts =
         await container.read(quizRepositoryProvider).getAttemptsForStudent(student.id);
     expect(attempts, hasLength(1));
-    expect(find.textContaining('ractice'), findsNothing);
+    expect(find.textContaining('Practice run'), findsNothing);
   });
 
   testWidgets('Teacher demo login shows My Quizzes, Teacher Profile, and New Quiz editor',

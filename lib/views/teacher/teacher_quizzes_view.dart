@@ -6,6 +6,7 @@ import '../../models/quiz.dart';
 import '../../providers/quiz_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
+import '../../utils/format.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
@@ -171,14 +172,14 @@ class _TeacherQuizCard extends ConsumerWidget {
                 compact: true,
                 color: tokens.surfaceAlt,
                 textColor: tokens.ink,
-                label: '${quiz.questionCount} Qs',
+                label: questionCountLabel(quiz.questionCount),
               ),
               PixelBadge(
                 compact: true,
                 color: tokens.surfaceAlt,
                 textColor: tokens.ink,
                 leading: const PixelSpriteIcon(PixelSprite.hourglass, size: 14),
-                label: '${quiz.timeLimitSec}s',
+                label: formatMinutes(quiz.timeLimitSec),
               ),
               PixelBadge(
                 compact: true,

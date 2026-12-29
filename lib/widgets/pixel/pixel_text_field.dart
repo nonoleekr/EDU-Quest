@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/pixel_theme.dart';
 
@@ -16,6 +17,7 @@ class PixelTextField extends StatelessWidget {
     this.maxLines = 1,
     this.isDense = false,
     this.errorText,
+    this.inputFormatters,
     this.onChanged,
     this.onSubmitted,
   });
@@ -30,6 +32,7 @@ class PixelTextField extends StatelessWidget {
   final int maxLines;
   final bool isDense;
   final String? errorText;
+  final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -42,6 +45,7 @@ class PixelTextField extends StatelessWidget {
       keyboardType: keyboardType,
       textCapitalization: textCapitalization,
       maxLines: maxLines,
+      inputFormatters: inputFormatters,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       style: PixelTheme.bodyStyle(15, color: tokens.ink),

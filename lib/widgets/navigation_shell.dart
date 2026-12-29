@@ -98,6 +98,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
     required this.onSelect,
     required this.body,
     this.hudActions = const [],
+    this.onSignOut,
   });
 
   final String title;
@@ -108,6 +109,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final Widget body;
   final List<Widget> hudActions;
+  final VoidCallback? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -116,26 +118,39 @@ class _AdaptivePixelScaffold extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= 840;
+        final isNarrow = constraints.maxWidth < 480;
         final resolvedTitle =
-            (constraints.maxWidth < 480 && narrowTitle != null) ? narrowTitle! : title;
+            (isNarrow && narrowTitle != null) ? narrowTitle! : title;
 
         return Scaffold(
           appBar: AppBar(
             title: Row(
               children: [
                 PixelSpriteIcon(titleSprite, size: 24),
-                const SizedBox(width: 10),
+                SizedBox(width: isNarrow ? 6 : 10),
                 Flexible(
                   child: Text(
                     resolvedTitle,
                     overflow: TextOverflow.ellipsis,
-                    style: PixelTheme.displayStyle(18, color: tokens.onPrimary),
+                    style: PixelTheme.displayStyle(isNarrow ? 15 : 18, color: tokens.onPrimary),
                   ),
                 ),
               ],
             ),
             actions: [
-              PixelHudActions(extraActions: hudActions),
+              PixelHudActions(
+                extraActions: [
+                  ...hudActions,
+                  // Phones have no room for this beside the name; Profile has it too.
+                  if (onSignOut != null && !isNarrow)
+                    IconButton(
+                      tooltip: 'Sign Out',
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      icon: const Icon(Icons.logout),
+                      onPressed: onSignOut,
+                    ),
+                ],
+              ),
               const SizedBox(width: 4),
             ],
           ),
@@ -385,6 +400,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       currentIndex: _currentTabIndex,
       onSelect: _selectTab,
       body: appViews[_currentTabIndex],
+      onSignOut: user == null ? null : () => ref.read(authProvider.notifier).signOut(),
       hudActions: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -396,13 +412,6 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
             label: streakText,
           ),
         ),
-        if (user != null)
-          IconButton(
-            tooltip: 'Sign Out',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(authProvider.notifier).signOut(),
-          ),
       ],
     );
   }
@@ -443,15 +452,7 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
       currentIndex: _currentTabIndex,
       onSelect: (index) => setState(() => _currentTabIndex = index),
       body: teacherViews[_currentTabIndex],
-      hudActions: [
-        if (user != null)
-          IconButton(
-            tooltip: 'Sign Out',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(authProvider.notifier).signOut(),
-          ),
-      ],
+      onSignOut: user == null ? null : () => ref.read(authProvider.notifier).signOut(),
     );
   }
 }

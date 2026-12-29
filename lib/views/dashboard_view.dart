@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
@@ -209,6 +210,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                         textCapitalization: TextCapitalization.characters,
                         hintText: 'Code (e.g. EDU101)',
                         isDense: true,
+                        // Join codes are always 6 letters and digits.
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        onChanged: (_) {
+                          if (_joinError != null) setState(() => _joinError = null);
+                        },
                         onSubmitted: (_) => _joinByCode(),
                       ),
                     ),

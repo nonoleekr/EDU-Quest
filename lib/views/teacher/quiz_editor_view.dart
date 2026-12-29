@@ -28,6 +28,8 @@ class _QuizEditorViewState extends ConsumerState<QuizEditorView> {
   late final TextEditingController _timeLimitController;
   late bool _isPublished;
   bool _saving = false;
+  String? _titleError;
+  String? _timeLimitError;
 
   @override
   void initState() {
@@ -51,19 +53,12 @@ class _QuizEditorViewState extends ConsumerState<QuizEditorView> {
 
   Future<void> _save({bool openQuestionsAfter = false}) async {
     final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Quiz title is required.')),
-      );
-      return;
-    }
-    final timeLimit = int.tryParse(_timeLimitController.text.trim()) ?? 120;
-    if (timeLimit <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Time limit must be greater than 0 seconds.')),
-      );
-      return;
-    }
+    final timeLimit = int.tryParse(_timeLimitController.text.trim()) ?? 0;
+    setState(() {
+      _titleError = title.isEmpty ? 'Quiz title is required.' : null;
+      _timeLimitError = timeLimit <= 0 ? 'Enter the seconds as a number above 0.' : null;
+    });
+    if (_titleError != null || _timeLimitError != null) return;
 
     setState(() => _saving = true);
     try {
@@ -135,6 +130,10 @@ class _QuizEditorViewState extends ConsumerState<QuizEditorView> {
                 controller: _titleController,
                 labelText: 'Quiz Title',
                 hintText: 'e.g., Week 3 — Python Functions',
+                errorText: _titleError,
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
               ),
               const SizedBox(height: 14),
               PixelTextField(
@@ -153,6 +152,10 @@ class _QuizEditorViewState extends ConsumerState<QuizEditorView> {
                 controller: _timeLimitController,
                 keyboardType: TextInputType.number,
                 labelText: 'Time Limit (seconds)',
+                errorText: _timeLimitError,
+                onChanged: (_) {
+                  if (_timeLimitError != null) setState(() => _timeLimitError = null);
+                },
               ),
               const SizedBox(height: 16),
               PixelPanel(

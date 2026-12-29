@@ -19,6 +19,7 @@ import '../services/chiptune_sfx_service.dart';
 import '../services/quiz_session_service.dart';
 import '../services/scoring_service.dart';
 import '../theme/pixel_theme.dart';
+import '../utils/format.dart';
 import '../widgets/pixel/pixel_badge.dart';
 import '../widgets/pixel/pixel_button.dart';
 import '../widgets/pixel/pixel_panel.dart';
@@ -362,12 +363,6 @@ class _QuizViewState extends ConsumerState<QuizView> {
     });
   }
 
-  String _formatTime(int seconds) {
-    final m = seconds ~/ 60;
-    final s = seconds % 60;
-    return '$m:${s.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final submitError = _submitError;
@@ -457,14 +452,14 @@ class _QuizViewState extends ConsumerState<QuizView> {
                   compact: true,
                   color: tokens.gold,
                   textColor: tokens.onGold,
-                  label: '${bundle.questions.length} Questions',
+                  label: questionCountLabel(bundle.questions.length),
                 ),
                 PixelBadge(
                   compact: true,
                   color: tokens.surfaceAlt,
                   textColor: tokens.ink,
                   leading: const PixelSpriteIcon(PixelSprite.hourglass, size: 14),
-                  label: _formatTime(bundle.quiz.timeLimitSec),
+                  label: formatMinutes(bundle.quiz.timeLimitSec),
                 ),
               ],
             ),
@@ -544,7 +539,11 @@ class _QuizViewState extends ConsumerState<QuizView> {
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                const PixelSpriteIcon(PixelSprite.trophy, size: 64),
+                // The trophy is for a good score, not for every finished quiz.
+                PixelSpriteIcon(
+                  result.percent >= 70 ? PixelSprite.trophy : PixelSprite.scroll,
+                  size: 64,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   _assignedBundle?.quiz.title ?? 'Solo Practice · $_sessionCategory',
@@ -570,13 +569,15 @@ class _QuizViewState extends ConsumerState<QuizView> {
                   textAlign: TextAlign.center,
                   style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
                 ),
-                const SizedBox(height: 14),
-                PixelBadge(
-                  color: tokens.gold,
-                  textColor: tokens.onGold,
-                  leading: const PixelSpriteIcon(PixelSprite.coin, size: 18),
-                  label: '+$_xpEarned XP Earned',
-                ),
+                if (_xpEarned > 0) ...[
+                  const SizedBox(height: 14),
+                  PixelBadge(
+                    color: tokens.gold,
+                    textColor: tokens.onGold,
+                    leading: const PixelSpriteIcon(PixelSprite.coin, size: 18),
+                    label: '+$_xpEarned XP Earned',
+                  ),
+                ],
                 if (!_isGraded) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -592,7 +593,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
                   alignment: WrapAlignment.center,
                   children: [
                     PixelButton(
-                      label: 'Try Again',
+                      label: _assignedBundle == null ? 'Try Again' : 'Practice Again',
                       icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
                       onPressed: _startNewSession,
                     ),
@@ -654,9 +655,20 @@ class _QuizViewState extends ConsumerState<QuizView> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Correct answer: $correctText',
-            style: PixelTheme.bodyStyle(13, color: tokens.success, weight: FontWeight.w600),
+            'Your answer: ${selected == null ? 'Skipped' : q.options[selected]}',
+            style: PixelTheme.bodyStyle(
+              13,
+              color: isCorrect ? tokens.success : tokens.danger,
+              weight: FontWeight.w600,
+            ),
           ),
+          if (!isCorrect) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Correct answer: $correctText',
+              style: PixelTheme.bodyStyle(13, color: tokens.success, weight: FontWeight.w600),
+            ),
+          ],
           if (review.explanation.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(review.explanation, style: PixelTheme.bodyStyle(13, color: tokens.mutedInk)),
@@ -737,7 +749,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
                           const PixelSpriteIcon(PixelSprite.hourglass, size: 16),
                           const SizedBox(width: 6),
                           Text(
-                            _formatTime(_secondsRemaining),
+                            formatMinutes(_secondsRemaining),
                             style: PixelTheme.displayStyle(
                               13,
                               color: lowOnTime ? tokens.danger : tokens.ink,
