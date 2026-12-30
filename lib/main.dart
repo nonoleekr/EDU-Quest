@@ -6,6 +6,7 @@ import 'app/eduquest_app.dart';
 import 'data/local/demo_store.dart';
 import 'data/local/hive_boxes.dart';
 import 'data/repositories/question_repository.dart';
+import 'data/repositories/study_guide_repository.dart';
 import 'providers/repository_providers.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -28,12 +29,14 @@ void main() async {
     }
 
     final demoStore = supabaseReady ? null : await HiveDemoStore.open();
+    final studyGuideStore = await HiveStudyGuideStore.open();
 
     runApp(
       ProviderScope(
         overrides: [
           isSupabaseConfiguredProvider.overrideWithValue(supabaseReady),
           demoStoreProvider.overrideWithValue(demoStore),
+          studyGuideStoreProvider.overrideWithValue(studyGuideStore),
         ],
         child: const EduQuestApp(),
       ),
