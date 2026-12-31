@@ -39,22 +39,59 @@ void main() {
           [0, 1, 2, 3],
         );
       }
+
+      for (final phrase in const [
+        'Neither A nor B',
+        'A only',
+        'Only A',
+      ]) {
+        final opts = ['Red', 'Blue', phrase, 'Green'];
+        for (var seed = 1; seed <= 30; seed++) {
+          expect(
+            OptionShuffleService.buildDisplayOrder(opts, seed: seed),
+            [0, 1, 2, 3],
+            reason: 'Expected "$phrase" to prevent shuffling (seed $seed)',
+          );
+        }
+      }
     });
 
-    test('pins "All of the above" and "None of the above" to the end while shuffling others', () {
-      const opts = ['Earth', 'Mars', 'Venus', 'All of the above'];
-      final firstPositions = <int>{};
-      for (var seed = 1; seed <= 50; seed++) {
-        final order = OptionShuffleService.buildDisplayOrder(opts, seed: seed);
-        expect(order.last, 3);
-        expect(order.toSet(), {0, 1, 2, 3});
-        firstPositions.add(order.first);
+    test('still shuffles numbered statement references like "1 and 2 only" and "I and II only"', () {
+      for (final phrase in const ['1 and 2 only', 'I and II only']) {
+        final opts = ['Statement 1', 'Statement 2', phrase, 'Statement 3'];
+        final orders = <String>{};
+        for (var seed = 1; seed <= 40; seed++) {
+          orders.add(OptionShuffleService.buildDisplayOrder(opts, seed: seed).join(','));
+        }
+        expect(
+          orders.length,
+          greaterThan(1),
+          reason: 'Expected "$phrase" to remain shufflable',
+        );
       }
-      expect(firstPositions, containsAll([0, 1, 2]));
+    });
 
-      const noneOpts = ['TCP', 'UDP', 'ICMP', 'None of the above'];
-      for (var seed = 1; seed <= 20; seed++) {
-        expect(OptionShuffleService.buildDisplayOrder(noneOpts, seed: seed).last, 3);
+    test('pins "All/None/Both/Neither (of) the above" to the end while shuffling others', () {
+      for (final phrase in const [
+        'All of the above',
+        'None of the above',
+        'All the above',
+        'Both of the above',
+        'Neither of the above',
+      ]) {
+        final opts = ['Earth', 'Mars', 'Venus', phrase];
+        final firstPositions = <int>{};
+        for (var seed = 1; seed <= 50; seed++) {
+          final order = OptionShuffleService.buildDisplayOrder(opts, seed: seed);
+          expect(order.last, 3, reason: 'Expected "$phrase" to stay last (seed $seed)');
+          expect(order.toSet(), {0, 1, 2, 3});
+          firstPositions.add(order.first);
+        }
+        expect(
+          firstPositions,
+          containsAll([0, 1, 2]),
+          reason: 'Expected non-pinned options to shuffle before "$phrase"',
+        );
       }
     });
 

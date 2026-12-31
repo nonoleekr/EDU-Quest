@@ -84,6 +84,7 @@ class _PixelOptionTileState extends State<PixelOptionTile> {
           enabled: _canActivate,
           selected: widget.selected,
           label: 'Option ${widget.letter}: ${widget.text}',
+          excludeSemantics: true,
           child: Container(
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(

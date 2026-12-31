@@ -6,12 +6,12 @@ import '../models/question.dart';
 /// ("All of the above", "None of the above").
 class OptionShuffleService {
   static final RegExp _letterRefPattern = RegExp(
-    r'\b(?:both\s+[a-d]\s+and\s+[a-d]|[a-d]\s*(?:,|and|or|&)\s*[a-d]|option\s+[a-d]|choice\s+[a-d]|except\s+[a-d])\b',
+    r'(?:\b(?:both\s+[a-d]\s+and\s+[a-d]|neither\s+[a-d]\s+nor\s+[a-d]|[a-d]\s*(?:,|and|or|nor|&)\s*[a-d]|option\s+[a-d]|choice\s+[a-d]|except\s+[a-d]|only\s+[b-d]|[a-d]\s+only)\b|^\s*only\s+[a-d]\s*[.)!?]?\s*$)',
     caseSensitive: false,
   );
 
   static final RegExp _pinnedLastPattern = RegExp(
-    r'^\s*(?:all|none)\s+of\s+(?:the\s+above|these|the\s+following)\b',
+    r'^\s*(?:all|none|both|neither)\s+(?:of\s+)?(?:the\s+above|these|the\s+following)\b',
     caseSensitive: false,
   );
 

@@ -17,6 +17,7 @@ import 'package:eduquest/views/quiz_view.dart';
 import 'package:eduquest/views/teacher/quiz_analytics_view.dart';
 import 'package:eduquest/widgets/pixel/pixel_option_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -194,6 +195,38 @@ void main() {
 
       expect(find.text('Answer locked in! Waiting for reveal...'), findsOneWidget);
       expect(tester.widget<PixelOptionTile>(find.byKey(const Key('live_option_1'))).selected, isTrue);
+    });
+
+    testWidgets('PixelOptionTile exposes option semantics once without duplicating child texts',
+        (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        var tapped = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: PixelTheme.light(),
+            home: Scaffold(
+              body: PixelOptionTile(
+                key: const Key('sem_option_a'),
+                letter: 'A',
+                text: 'Paris',
+                onTap: () => tapped = true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final node = tester.getSemantics(find.byKey(const Key('sem_option_a')));
+        expect(node.label, 'Option A: Paris');
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(node.hasChildren, isFalse);
+
+        await tester.tap(find.byKey(const Key('sem_option_a')));
+        expect(tapped, isTrue);
+      } finally {
+        semanticsHandle.dispose();
+      }
     });
   });
 
