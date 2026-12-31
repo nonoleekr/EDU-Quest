@@ -17,6 +17,7 @@ import '../widgets/pixel/pixel_responsive.dart';
 import '../widgets/pixel/pixel_sprites.dart';
 import '../widgets/pixel/pixel_text_field.dart';
 import 'ai/ai_study_forge_view.dart';
+import 'daily/daily_quest_view.dart';
 
 /// --- VIEW 1: STUDENT RPG QUEST BOARD ---
 /// Above-the-fold layout placing Hero XP + Start Quiz side-by-side with
@@ -90,6 +91,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         builder: (_) => AiStudyForgeView(
           onStartSoloPractice: widget.onStartQuiz,
         ),
+      ),
+    );
+  }
+
+  void _openDailyQuest() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const DailyQuestView(),
       ),
     );
   }
@@ -180,6 +189,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
                       expand: !isWide,
                       onPressed: () => _startSoloQuiz(),
+                    ),
+                    PixelButton(
+                      key: const Key('student_daily_quest_button'),
+                      label: 'Daily Quest',
+                      variant: PixelButtonVariant.gold,
+                      icon: const PixelSpriteIcon(PixelSprite.crown, size: 18),
+                      expand: !isWide,
+                      onPressed: _openDailyQuest,
                     ),
                     PixelButton(
                       key: const Key('student_ai_forge_button'),

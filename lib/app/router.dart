@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../views/ai/ai_study_forge_view.dart';
 import '../views/ai/study_guide_viewer_view.dart';
 import '../views/auth/auth_view.dart';
+import '../views/daily/daily_quest_view.dart';
 import '../widgets/navigation_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -22,6 +23,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/auth',
     redirect: (context, state) {
       final onAuthPage = state.matchedLocation == '/auth';
+      final onPublicDaily = state.matchedLocation == '/daily';
+
+      // Daily Quest is playable with zero signup (guest) or signed in.
+      if (onPublicDaily) return null;
 
       if (userId == null || role == null) {
         return onAuthPage ? null : '/auth';
@@ -38,6 +43,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth',
         builder: (context, state) => const AuthView(),
+      ),
+      GoRoute(
+        path: '/daily',
+        builder: (context, state) => const DailyQuestView(),
       ),
       GoRoute(
         path: '/teacher',

@@ -15,4 +15,5 @@ done
 run tests/02_fair_scoring_test.sql
 run tests/03_resend_test.sql
 run tests/04_ai_study_guides_test.sql
+run tests/05_daily_quest_test.sql
 echo "All database checks passed."
