@@ -103,6 +103,36 @@ Explanation: Asymmetric crypto is used for key exchange, while symmetric crypto 
       const broken = '```json\n{"title": "Cut off"';
       expect(() => NotebookLmImportService.parseOutput(broken), throwsFormatException);
     });
+
+    test('rejects unstructured plain prose without recognised headings or questions', () {
+      const prose = '1/2 + 1/4 = 3/4. Here are my raw notes pasted without using the prompt.';
+      expect(
+        () => NotebookLmImportService.parseOutput(prose),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('No questions found'),
+          ),
+        ),
+      );
+    });
+
+    test('allows notes-only structured Markdown with recognised headings', () {
+      const notesOnly = '''
+# Fractions Guide
+
+## Summary
+Add fractions by converting to a common denominator first.
+
+## Study Notes
+- **Common Denominator:** 1/2 equals 2/4, so 2/4 + 1/4 = 3/4.
+''';
+      final draft = NotebookLmImportService.parseOutput(notesOnly);
+      expect(draft.questions, isEmpty);
+      expect(draft.notes, hasLength(1));
+      expect(draft.summaryMd, contains('common denominator'));
+    });
   });
 
   group('NotebookLmImportService.extractSourceTextFromBytes', () {

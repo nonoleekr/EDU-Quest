@@ -448,8 +448,9 @@ class _AiStudyForgeViewState extends ConsumerState<AiStudyForgeView> {
         _saving = false;
         _draft = null;
         _activeTab = _ForgeTab.savedTomes;
-        _successBanner =
-            'Saved ${keptQuestions.length} ${keptQuestions.length == 1 ? 'question' : 'questions'} and "${guide.title}" Study Tome!';
+        _successBanner = keptQuestions.isEmpty
+            ? 'Saved "${guide.title}" study notes!'
+            : 'Saved ${keptQuestions.length} ${keptQuestions.length == 1 ? 'question' : 'questions'} and "${guide.title}" Study Tome!';
       });
     } catch (e) {
       if (!mounted) return;
@@ -1255,6 +1256,7 @@ class _AiStudyForgeViewState extends ConsumerState<AiStudyForgeView> {
         ],
         if (draft.warnings.isNotEmpty) ...[
           PixelPanel(
+            key: const Key('draft_warnings_panel'),
             color: tokens.gold.withValues(alpha: 0.16),
             borderColor: tokens.gold,
             shadowOffset: Offset.zero,
@@ -1262,12 +1264,22 @@ class _AiStudyForgeViewState extends ConsumerState<AiStudyForgeView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Parser Notices (${draft.warnings.length})',
-                  style: PixelTheme.displayStyle(11, color: tokens.ink),
+                Builder(
+                  builder: (_) {
+                    final droppedQuestions = draft.warnings
+                        .where((w) => w.startsWith('Question '))
+                        .length;
+                    final header = droppedQuestions > 0
+                        ? 'Parser Notices · $droppedQuestions ${droppedQuestions == 1 ? 'question was' : 'questions were'} dropped'
+                        : 'Parser Notices (${draft.warnings.length})';
+                    return Text(
+                      header,
+                      style: PixelTheme.displayStyle(11, color: tokens.ink),
+                    );
+                  },
                 ),
                 const SizedBox(height: 6),
-                for (final w in draft.warnings.take(6))
+                for (final w in draft.warnings)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 3),
                     child: Text(
@@ -1460,7 +1472,9 @@ class _AiStudyForgeViewState extends ConsumerState<AiStudyForgeView> {
           const SizedBox(height: 12),
           PixelButton(
             key: const Key('draft_save_teacher_button'),
-            label: 'Save $keptQuestionCount Qs & Study Tome',
+            label: keptQuestionCount == 0
+                ? 'Save study notes only'
+                : 'Save $keptQuestionCount ${keptQuestionCount == 1 ? 'Q' : 'Qs'} & Study Tome',
             variant: PixelButtonVariant.gold,
             icon: const PixelSpriteIcon(PixelSprite.check, size: 18),
             isLoading: _saving,

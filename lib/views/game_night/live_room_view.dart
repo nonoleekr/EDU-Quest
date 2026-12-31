@@ -13,6 +13,7 @@ import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
+import '../../widgets/pixel/pixel_option_tile.dart';
 import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_progress_bar.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
@@ -531,9 +532,13 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
     final lowOnTime = _remainingSec <= 5;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return OptionKeyboardShortcuts(
+      enabled: !locked && !_busy && _room.status == LiveRoomStatus.question,
+      optionCount: q.options.length,
+      onSelectDisplayIndex: _submitAnswer,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -604,54 +609,18 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
         const SizedBox(height: 12),
         for (var i = 0; i < q.options.length; i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Semantics(
-              button: true,
-              enabled: !locked,
-              child: PixelPanel(
-                key: Key('live_option_$i'),
-                onTap: locked || _busy ? null : () => _submitAnswer(i),
-                color: mySelected == i
-                    ? tokens.primary.withValues(alpha: 0.16)
-                    : tokens.surface,
-                borderColor: mySelected == i ? tokens.primary : tokens.border,
-                shadowOffset: mySelected == i ? const Offset(2, 2) : const Offset(4, 4),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 32),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: mySelected == i ? tokens.primary : tokens.surfaceAlt,
-                          border: Border.all(color: tokens.border, width: 2),
-                        ),
-                        child: Text(
-                          String.fromCharCode(65 + i),
-                          style: PixelTheme.displayStyle(
-                            12,
-                            color: mySelected == i ? tokens.onPrimary : tokens.ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          q.options[i],
-                          style: PixelTheme.bodyStyle(
-                            15,
-                            color: tokens.ink,
-                            weight: mySelected == i ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: PixelOptionTile(
+              key: Key('live_option_$i'),
+              letter: String.fromCharCode(65 + i),
+              text: q.options[i],
+              selected: mySelected == i,
+              enabled: !locked && !_busy,
+              backgroundColor: mySelected == i
+                  ? tokens.primary.withValues(alpha: 0.16)
+                  : tokens.surface,
+              borderColor: mySelected == i ? tokens.primary : tokens.border,
+              onTap: locked || _busy ? null : () => _submitAnswer(i),
             ),
           ),
         if (locked)
@@ -677,6 +646,7 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           ),
         ],
       ],
+    ),
     );
   }
 

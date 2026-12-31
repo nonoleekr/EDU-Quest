@@ -11,10 +11,12 @@ import '../../providers/auth_provider.dart';
 import '../../providers/daily_quest_providers.dart';
 import '../../services/chiptune_sfx_service.dart';
 import '../../services/daily_quest_service.dart';
+import '../../services/option_shuffle_service.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
+import '../../widgets/pixel/pixel_option_tile.dart';
 import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_progress_bar.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
@@ -33,6 +35,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
   String? _initializedSessionKey;
   DailyQuest? _quest;
   DailyQuestResult? _result;
+  List<List<int>> _optionOrders = const [];
   bool _awaitingStart = false;
   bool _progressMismatch = false;
   bool? _savedProgressWasCloud;
@@ -129,6 +132,16 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     _submitError = null;
     _progressMismatch = false;
     _savedProgressWasCloud = null;
+    _optionOrders = [
+      for (var i = 0; i < quest.questions.length; i++)
+        OptionShuffleService.buildDisplayOrder(
+          quest.questions[i].question.options,
+          seed: OptionShuffleService.seedFromStrings([
+            quest.questDate,
+            quest.questions[i].question.id,
+          ]),
+        ),
+    ];
 
     if (existing != null || quest.questions.isEmpty) {
       _awaitingStart = false;
@@ -160,6 +173,17 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
         _stageIndex = 0;
         _stageStartedAt = null;
         _stageLocked = false;
+        _selectedAnswers
+          ..clear()
+          ..addAll(List<int?>.filled(quest.questions.length, null));
+        _perQuestionMs
+          ..clear()
+          ..addAll(List<int>.filled(quest.questions.length, 0));
+        _liveTiles
+          ..clear()
+          ..addAll(List<DailyTile?>.filled(quest.questions.length, null));
+        _runningScore = 0;
+        _lastStagePoints = 0;
         return;
       }
 
@@ -529,6 +553,55 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           }
 
           if (_progressMismatch) {
+            final offlineSavedNowOnline = _savedProgressWasCloud == false && quest.isCloud;
+            if (offlineSavedNowOnline) {
+              return PixelStateBanner(
+                key: const Key('daily_progress_mismatch_banner'),
+                icon: const PixelSpriteIcon(PixelSprite.crown, size: 44),
+                title: 'Online Daily Quest Available',
+                message:
+                    "Today's online Daily Quest is available now. Your saved offline progress will stay intact until you press Start Daily Quest.",
+                action: Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    PixelButton(
+                      key: const Key('daily_start_online_quest_button'),
+                      label: 'Start online quest',
+                      variant: PixelButtonVariant.gold,
+                      onPressed: () {
+                        setState(() {
+                          _progressMismatch = false;
+                          _savedProgressWasCloud = null;
+                          _awaitingStart = true;
+                          _stageIndex = 0;
+                          _stageStartedAt = null;
+                          _stageLocked = false;
+                          _selectedAnswers
+                            ..clear()
+                            ..addAll(List<int?>.filled(quest.questions.length, null));
+                          _perQuestionMs
+                            ..clear()
+                            ..addAll(List<int>.filled(quest.questions.length, 0));
+                          _liveTiles
+                            ..clear()
+                            ..addAll(List<DailyTile?>.filled(quest.questions.length, null));
+                          _runningScore = 0;
+                          _lastStagePoints = 0;
+                        });
+                      },
+                    ),
+                    PixelButton(
+                      label: 'Back',
+                      variant: PixelButtonVariant.outline,
+                      onPressed: _leaveDaily,
+                    ),
+                  ],
+                ),
+              );
+            }
+
             final sourceLabel = _savedProgressWasCloud == true ? 'online' : 'offline';
             return PixelStateBanner(
               key: const Key('daily_progress_mismatch_banner'),
@@ -688,21 +761,37 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     );
   }
 
+  List<int> _orderForStage(int stageIdx, DailyQuestQuestion dq) {
+    if (stageIdx >= 0 && stageIdx < _optionOrders.length) {
+      return _optionOrders[stageIdx];
+    }
+    return [for (var i = 0; i < dq.question.options.length; i++) i];
+  }
+
   Widget _buildActiveStageView(
     PixelThemeTokens tokens,
     DailyQuest quest,
     bool inDiscord,
   ) {
     final dq = quest.questions[_stageIndex];
+    final order = _orderForStage(_stageIndex, dq);
     final selected = _selectedAnswers[_stageIndex];
     final isBoss = dq.multiplier > 1;
     final lowOnTime = _secondsLeft <= 5 && !_stageLocked;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
 
-    return PixelResponsiveContainer(
-      maxWidth: 760,
-      child: Column(
+    return OptionKeyboardShortcuts(
+      enabled: !_stageLocked && !_submitting && _result == null,
+      optionCount: order.length,
+      onSelectDisplayIndex: (displayIdx) {
+        if (displayIdx >= 0 && displayIdx < order.length) {
+          _lockAnswer(order[displayIdx]);
+        }
+      },
+      child: PixelResponsiveContainer(
+        maxWidth: 760,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PixelPanel(
@@ -824,10 +913,16 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
             ),
           ),
           const SizedBox(height: 12),
-          for (var idx = 0; idx < dq.question.options.length; idx++)
+          for (var displayIdx = 0; displayIdx < order.length; displayIdx++)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _buildOptionTile(tokens, dq, idx, selected),
+              padding: const EdgeInsets.only(bottom: 6),
+              child: _buildOptionTile(
+                tokens,
+                dq,
+                displayIdx,
+                order[displayIdx],
+                selected,
+              ),
             ),
           if (_submitError != null) ...[
             PixelPanel(
@@ -894,17 +989,19 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           ],
         ],
       ),
+    ),
     );
   }
 
   Widget _buildOptionTile(
     PixelThemeTokens tokens,
     DailyQuestQuestion dq,
-    int idx,
+    int displayIdx,
+    int origIdx,
     int? selected,
   ) {
-    final letter = String.fromCharCode(65 + idx);
-    final optionText = dq.question.options[idx];
+    final letter = String.fromCharCode(65 + displayIdx);
+    final optionText = dq.question.options[origIdx];
     final isCloud = _quest?.isCloud ?? false;
 
     var borderColor = tokens.border;
@@ -912,69 +1009,30 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     Widget? trailing;
 
     if (_stageLocked && !isCloud) {
-      if (idx == dq.question.correctIndex) {
+      if (origIdx == dq.question.correctIndex) {
         borderColor = tokens.success;
         bgColor = tokens.success.withValues(alpha: 0.16);
         trailing = const PixelSpriteIcon(PixelSprite.check, size: 18);
-      } else if (selected == idx) {
+      } else if (selected == origIdx) {
         borderColor = tokens.danger;
         bgColor = tokens.danger.withValues(alpha: 0.16);
         trailing = const PixelSpriteIcon(PixelSprite.cross, size: 18);
       }
-    } else if (selected == idx) {
+    } else if (selected == origIdx) {
       borderColor = tokens.primary;
       bgColor = tokens.primary.withValues(alpha: 0.14);
     }
 
-    return Semantics(
-      button: true,
+    return PixelOptionTile(
+      key: Key('daily_option_$displayIdx'),
+      letter: letter,
+      text: optionText,
+      selected: selected == origIdx,
       enabled: !_stageLocked,
-      child: PixelPanel(
-        key: Key('daily_option_$idx'),
-        onTap: _stageLocked ? null : () => _lockAnswer(idx),
-        color: bgColor,
-        borderColor: borderColor,
-        shadowOffset: selected == idx ? const Offset(2, 2) : const Offset(4, 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected == idx ? tokens.primary : tokens.surfaceAlt,
-                  border: Border.all(color: tokens.border, width: 2),
-                ),
-                child: Text(
-                  letter,
-                  style: PixelTheme.displayStyle(
-                    12,
-                    color: selected == idx ? tokens.onPrimary : tokens.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  optionText,
-                  style: PixelTheme.bodyStyle(
-                    15,
-                    color: tokens.ink,
-                    weight: selected == idx ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing,
-              ],
-            ],
-          ),
-        ),
-      ),
+      backgroundColor: bgColor,
+      borderColor: borderColor,
+      trailing: trailing,
+      onTap: _stageLocked ? null : () => _lockAnswer(origIdx),
     );
   }
 

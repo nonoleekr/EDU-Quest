@@ -252,6 +252,245 @@ void main() {
       expect(preserved.currentStageIndex, 2);
       expect(preserved.runningScore, 2600);
     });
+
+    testWidgets(
+        'offline progress followed by an online cloud quest offers Start online quest and replaces offline record only after pressing Start Daily Quest',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.utc(2026, 12, 31, 6, 0, 0);
+      final dailyStore = FakeDemoStore();
+      final questionRepo = FakeQuestionRepository()..seedWith(_dailyBank());
+      final dailyRepo = DailyQuestRepository(
+        questionRepository: questionRepo,
+        store: dailyStore,
+      );
+
+      // Save an unfinished OFFLINE run from when cloud failed earlier today.
+      await dailyRepo.saveInProgress(
+        DailyQuestProgress(
+          questDate: '2026-12-31',
+          questNumber: 31,
+          isCloud: false,
+          questionIds: const ['dq-c-0', 'dq-c-1', 'dq-c-2', 'dq-c-3', 'dq-c-4'],
+          currentStageIndex: 1,
+          stageStartedAt: now.subtract(const Duration(seconds: 5)),
+          stageLocked: false,
+          selectedAnswers: const [0, null, null, null, null],
+          perQuestionMs: const [2500, 0, 0, 0, 0],
+          liveTiles: const [DailyTile.fastCorrect, null, null, null, null],
+          runningScore: 1400,
+        ),
+        scopeId: UserScope.guestScopeId,
+      );
+
+      final cloudQuest = DailyQuest(
+        questDate: '2026-12-31',
+        questNumber: 31,
+        title: 'Daily Quest #31',
+        isCloud: true,
+        questions: [
+          for (var i = 0; i < 5; i++)
+            DailyQuestQuestion(
+              question: Question(
+                id: 'cloud-q$i',
+                category: 'Computing Basics',
+                text: 'Cloud Q$i?',
+                options: const ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                correctIndex: 0,
+                explanation: '',
+              ),
+              stage: DailyStage.forIndex(i),
+              timeLimitSec: DailyStage.forIndex(i).timeLimitSec,
+              multiplier: DailyStage.forIndex(i).multiplier,
+            ),
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          isSupabaseConfiguredProvider.overrideWithValue(false),
+          questionRepositoryProvider.overrideWithValue(questionRepo),
+          authRepositoryProvider.overrideWithValue(LocalAuthRepository()),
+          dailyQuestStoreProvider.overrideWithValue(dailyStore),
+          dailyQuestNowProvider.overrideWithValue(() => now),
+          todayDailyQuestProvider.overrideWith(
+            (ref) async => (quest: cloudQuest, existingResult: null, inProgress: null),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: PixelTheme.light(),
+            home: DailyQuestView(key: UniqueKey()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Offers "Start online quest" (not the offline Retry lockout).
+      expect(find.byKey(const Key('daily_progress_mismatch_banner')), findsOneWidget);
+      expect(find.byKey(const Key('daily_start_online_quest_button')), findsOneWidget);
+      expect(find.text('Start online quest'), findsOneWidget);
+      expect(find.byKey(const Key('daily_mismatch_retry_button')), findsNothing);
+
+      // Tapping "Start online quest" opens the normal start screen while keeping
+      // the offline record intact until the student actually starts.
+      await tester.tap(find.byKey(const Key('daily_start_online_quest_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('daily_start_panel')), findsOneWidget);
+      expect(find.byKey(const Key('daily_start_button')), findsOneWidget);
+      final beforeStart = container
+          .read(dailyQuestRepositoryProvider)
+          .getInProgress('2026-12-31', scopeId: UserScope.guestScopeId);
+      expect(beforeStart, isNotNull);
+      expect(beforeStart!.isCloud, isFalse);
+      expect(beforeStart.questionIds, const ['dq-c-0', 'dq-c-1', 'dq-c-2', 'dq-c-3', 'dq-c-4']);
+      expect(beforeStart.runningScore, 1400);
+
+      // Pressing Start Daily Quest starts the online quest and replaces the record on disk.
+      await tester.tap(find.byKey(const Key('daily_start_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Stage 1/5'), findsOneWidget);
+      expect(find.text('Cloud Q0?'), findsOneWidget);
+      final afterStart = DailyQuestRepository(
+        questionRepository: questionRepo,
+        store: dailyStore,
+      ).getInProgress('2026-12-31', scopeId: UserScope.guestScopeId);
+      expect(afterStart, isNotNull);
+      expect(afterStart!.isCloud, isTrue);
+      expect(afterStart.questionIds, const ['cloud-q0', 'cloud-q1', 'cloud-q2', 'cloud-q3', 'cloud-q4']);
+      expect(afterStart.currentStageIndex, 0);
+    });
+
+    testWidgets(
+        'going back from Start online quest without starting leaves the offline record unchanged',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.utc(2026, 12, 31, 6, 0, 0);
+      final dailyStore = FakeDemoStore();
+      final questionRepo = FakeQuestionRepository()..seedWith(_dailyBank());
+      final dailyRepo = DailyQuestRepository(
+        questionRepository: questionRepo,
+        store: dailyStore,
+      );
+
+      await dailyRepo.saveInProgress(
+        DailyQuestProgress(
+          questDate: '2026-12-31',
+          questNumber: 31,
+          isCloud: false,
+          questionIds: const ['dq-c-0', 'dq-c-1', 'dq-c-2', 'dq-c-3', 'dq-c-4'],
+          currentStageIndex: 2,
+          stageStartedAt: now.subtract(const Duration(seconds: 6)),
+          stageLocked: true,
+          selectedAnswers: const [0, 0, 0, null, null],
+          perQuestionMs: const [2000, 2500, 3000, 0, 0],
+          liveTiles: const [DailyTile.fastCorrect, DailyTile.fastCorrect, DailyTile.correct, null, null],
+          runningScore: 3900,
+        ),
+        scopeId: UserScope.guestScopeId,
+      );
+
+      final cloudQuest = DailyQuest(
+        questDate: '2026-12-31',
+        questNumber: 31,
+        title: 'Daily Quest #31',
+        isCloud: true,
+        questions: [
+          for (var i = 0; i < 5; i++)
+            DailyQuestQuestion(
+              question: Question(
+                id: 'cloud-q$i',
+                category: 'Computing Basics',
+                text: 'Cloud Q$i?',
+                options: const ['Alpha', 'Beta', 'Gamma', 'Delta'],
+                correctIndex: 0,
+                explanation: '',
+              ),
+              stage: DailyStage.forIndex(i),
+              timeLimitSec: DailyStage.forIndex(i).timeLimitSec,
+              multiplier: DailyStage.forIndex(i).multiplier,
+            ),
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          isSupabaseConfiguredProvider.overrideWithValue(false),
+          questionRepositoryProvider.overrideWithValue(questionRepo),
+          authRepositoryProvider.overrideWithValue(LocalAuthRepository()),
+          dailyQuestStoreProvider.overrideWithValue(dailyStore),
+          dailyQuestNowProvider.overrideWithValue(() => now),
+          todayDailyQuestProvider.overrideWith(
+            (ref) async => (quest: cloudQuest, existingResult: null, inProgress: null),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: PixelTheme.light(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => DailyQuestView(key: UniqueKey()),
+                      ),
+                    ),
+                    child: const Text('Open Daily'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Daily'));
+      await tester.pumpAndSettle();
+
+      // Open the normal start screen via "Start online quest", then press Back
+      // without clicking "Start Daily Quest".
+      await tester.tap(find.byKey(const Key('daily_start_online_quest_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_start_panel')), findsOneWidget);
+
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open Daily'), findsOneWidget);
+
+      // Offline progress record on disk must remain completely unchanged.
+      final preserved = DailyQuestRepository(
+        questionRepository: questionRepo,
+        store: dailyStore,
+      ).getInProgress('2026-12-31', scopeId: UserScope.guestScopeId);
+      expect(preserved, isNotNull);
+      expect(preserved!.isCloud, isFalse);
+      expect(preserved.questionIds, const ['dq-c-0', 'dq-c-1', 'dq-c-2', 'dq-c-3', 'dq-c-4']);
+      expect(preserved.currentStageIndex, 2);
+      expect(preserved.stageLocked, isTrue);
+      expect(preserved.runningScore, 3900);
+    });
   });
 
   group('PR C Fix 7: Progress is strictly isolated per user on a shared device', () {

@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Begin Quiz'));
     await tester.pump();
-    for (final label in ['Next Question', 'Next Question', 'Finish Quiz']) {
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz', 'Submit anyway']) {
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -283,7 +283,7 @@ void main() {
     final repo = container.read(quizRepositoryProvider);
     final quiz = (await repo.getTeacherQuizzes('teacher-demo-1')).single;
     await repo.updateQuiz(quiz.copyWith(dueAt: DateTime(2020)));
-    for (final label in ['Next Question', 'Next Question', 'Finish Quiz']) {
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz', 'Submit anyway']) {
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -311,7 +311,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Begin Quiz'));
     await tester.pump();
-    for (final label in ['Next Question', 'Next Question', 'Finish Quiz', 'Send Again']) {
+    for (final label in ['Next Question', 'Next Question', 'Finish Quiz', 'Submit anyway', 'Send Again']) {
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
