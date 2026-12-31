@@ -194,6 +194,7 @@ Rules:
     final questionLines = <String>[];
 
     var section = _MdSection.preamble;
+    var hasRecognisedHeading = false;
 
     for (final line in lines) {
       final trimmed = line.trim();
@@ -208,14 +209,17 @@ Rules:
         final name = heading.group(1)!.trim().toLowerCase();
         if (name.contains('summary') || name.contains('overview')) {
           section = _MdSection.summary;
+          hasRecognisedHeading = true;
           continue;
         }
         if (name.contains('note') || name.contains('key point') || name.contains('concept')) {
           section = _MdSection.notes;
+          hasRecognisedHeading = true;
           continue;
         }
         if (name.contains('question') || name.contains('quiz') || name.contains('mcq')) {
           section = _MdSection.questions;
+          hasRecognisedHeading = true;
           continue;
         }
       }
@@ -234,6 +238,12 @@ Rules:
 
     final parsedNotes = _parseMarkdownNotes(noteLines);
     final rawQuestions = _parseMarkdownQuestions(questionLines);
+    if (!hasRecognisedHeading && rawQuestions.isEmpty) {
+      throw const FormatException(
+        'No questions found. Copy the prompt above into NotebookLM, then paste its whole reply here.',
+      );
+    }
+
     final summary = StudyPackParser.sanitizeText(summaryLines.join('\n'));
 
     return StudyPackParser.parseStructuredJson(

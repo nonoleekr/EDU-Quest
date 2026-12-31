@@ -61,6 +61,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
   int _secondsRemaining = QuizSessionService.timeLimitSeconds;
   Timer? _timer;
   String _sessionCategory = 'Mixed';
+  BuildContext? _blankWarningDialogContext;
 
   bool get _isAssignedQuiz => _assignedBundle != null;
 
@@ -177,7 +178,13 @@ class _QuizViewState extends ConsumerState<QuizView> {
   void _tick() {
     if (!mounted || _quizFinished || _awaitingBriefingStart) return;
     if (_secondsRemaining <= 1) {
+      _timer?.cancel();
       setState(() => _secondsRemaining = 0);
+      final dialogCtx = _blankWarningDialogContext;
+      _blankWarningDialogContext = null;
+      if (dialogCtx != null && dialogCtx.mounted) {
+        Navigator.of(dialogCtx).pop();
+      }
       _finishQuiz();
     } else {
       setState(() => _secondsRemaining -= 1);
@@ -216,7 +223,66 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _currentQuestionIndex++;
         _isAnswered = _selectedIndexes[_currentQuestionIndex] != null;
       });
+    } else if (_isAssignedQuiz) {
+      final firstBlank = _selectedIndexes.indexWhere((s) => s == null);
+      if (firstBlank != -1) {
+        _confirmSubmitWithBlanks(firstBlank);
+      } else {
+        _finishQuiz();
+      }
     } else {
+      _finishQuiz();
+    }
+  }
+
+  Future<void> _confirmSubmitWithBlanks(int firstBlankIndex) async {
+    if (_blankWarningDialogContext != null || _quizFinished || _submitting) return;
+    final blankCount = _selectedIndexes.where((s) => s == null).length;
+    final countText = blankCount == 1
+        ? '1 question is unanswered.'
+        : '$blankCount questions are unanswered.';
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        _blankWarningDialogContext = ctx;
+        return AlertDialog(
+          title: Text(
+            'Submit with Blank Answers?',
+            style: PixelTheme.displayStyle(16, color: ctx.pixel.ink, weight: FontWeight.w700),
+          ),
+          content: Text(
+            '$countText Only your first attempt is graded.',
+            style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+          ),
+          actions: [
+            PixelButton(
+              key: const Key('blank_goto_button'),
+              label: 'Go to question ${firstBlankIndex + 1}',
+              compact: true,
+              variant: PixelButtonVariant.outline,
+              onPressed: () => Navigator.pop(ctx, 'goto'),
+            ),
+            PixelButton(
+              key: const Key('blank_submit_anyway_button'),
+              label: 'Submit anyway',
+              compact: true,
+              variant: PixelButtonVariant.gold,
+              onPressed: () => Navigator.pop(ctx, 'submit'),
+            ),
+          ],
+        );
+      },
+    );
+    _blankWarningDialogContext = null;
+
+    if (!mounted || _quizFinished || _submitting) return;
+    if (action == 'goto') {
+      setState(() {
+        _currentQuestionIndex = firstBlankIndex;
+        _isAnswered = _selectedIndexes[firstBlankIndex] != null;
+      });
+    } else if (action == 'submit') {
       _finishQuiz();
     }
   }
