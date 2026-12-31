@@ -5,9 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/eduquest_app.dart';
 import 'data/local/demo_store.dart';
 import 'data/local/hive_boxes.dart';
+import 'data/repositories/daily_quest_repository.dart';
 import 'data/repositories/question_repository.dart';
 import 'data/repositories/study_guide_repository.dart';
+import 'providers/daily_quest_providers.dart';
 import 'providers/repository_providers.dart';
+import 'services/discord/discord_activity_bridge.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -19,10 +22,16 @@ void main() async {
     await HiveBoxes.init();
     await QuestionRepository().seedIfEmpty();
 
+    final discordContext = DiscordActivityBridge.detect();
+    final effectiveSupabaseUrl = DiscordActivityBridge.resolveSupabaseUrl(
+      _supabaseUrl,
+      discordContext,
+    );
+
     var supabaseReady = false;
-    if (_supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
+    if (effectiveSupabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
       await Supabase.initialize(
-        url: _supabaseUrl,
+        url: effectiveSupabaseUrl,
         publishableKey: _supabaseAnonKey,
       );
       supabaseReady = true;
@@ -30,6 +39,7 @@ void main() async {
 
     final demoStore = supabaseReady ? null : await HiveDemoStore.open();
     final studyGuideStore = await HiveStudyGuideStore.open();
+    final dailyQuestStore = await HiveDailyQuestStore.open();
 
     runApp(
       ProviderScope(
@@ -37,6 +47,8 @@ void main() async {
           isSupabaseConfiguredProvider.overrideWithValue(supabaseReady),
           demoStoreProvider.overrideWithValue(demoStore),
           studyGuideStoreProvider.overrideWithValue(studyGuideStore),
+          dailyQuestStoreProvider.overrideWithValue(dailyQuestStore),
+          discordActivityContextProvider.overrideWithValue(discordContext),
         ],
         child: const EduQuestApp(),
       ),

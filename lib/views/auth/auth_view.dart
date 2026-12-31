@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/app_user.dart';
 import '../../providers/auth_provider.dart';
@@ -344,24 +345,39 @@ class _CrestCard extends StatelessWidget {
       return PixelPanel(
         color: tokens.surfaceAlt,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const PixelSpriteIcon(PixelSprite.shield, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '16-Bit Quiz Guild',
-                    style: PixelTheme.displayStyle(14, color: tokens.ink),
+            Row(
+              children: [
+                const PixelSpriteIcon(PixelSprite.shield, size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '16-Bit Quiz Guild',
+                        style: PixelTheme.displayStyle(14, color: tokens.ink),
+                      ),
+                      Text(
+                        isCloud ? 'Cloud Realm Connected' : 'Local Mode · Sample Code: EDU101',
+                        style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+                      ),
+                    ],
                   ),
-                  Text(
-                    isCloud ? 'Cloud Realm Connected' : 'Local Mode · Sample Code: EDU101',
-                    style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            PixelButton(
+              key: const Key('auth_play_daily_quest_button'),
+              label: 'Play Today\'s Daily Quest',
+              variant: PixelButtonVariant.gold,
+              compact: true,
+              expand: true,
+              icon: const PixelSpriteIcon(PixelSprite.crown, size: 16),
+              onPressed: () => context.push('/daily'),
             ),
           ],
         ),
@@ -412,8 +428,22 @@ class _CrestCard extends StatelessWidget {
             title: 'Student · Challenger',
             detail: 'Join quests by code, earn XP, keep daily streaks, unlock crests.',
           ),
+          const SizedBox(height: 16),
+          PixelButton(
+            key: const Key('auth_play_daily_quest_button'),
+            label: 'Play Today\'s Daily Quest',
+            variant: PixelButtonVariant.gold,
+            expand: true,
+            icon: const PixelSpriteIcon(PixelSprite.crown, size: 18),
+            onPressed: () => context.push('/daily'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '5-stage Wordle-style trivia gauntlet · Zero signup required',
+            style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+          ),
           if (!isCloud) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             PixelBadge(
               leading: const PixelSpriteIcon(PixelSprite.key, size: 16),
               label: 'Sample Code: EDU101',
