@@ -364,6 +364,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       if (leave != true || !mounted) return;
       ref.read(quizInProgressProvider.notifier).state = false;
       ref.read(activeStudentQuizProvider.notifier).state = null;
+      ref.read(activeCustomPracticeProvider.notifier).state = null;
     }
     setState(() => _currentTabIndex = nextIndex);
   }

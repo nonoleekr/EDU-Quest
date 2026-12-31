@@ -16,6 +16,7 @@ import '../widgets/pixel/pixel_progress_bar.dart';
 import '../widgets/pixel/pixel_responsive.dart';
 import '../widgets/pixel/pixel_sprites.dart';
 import '../widgets/pixel/pixel_text_field.dart';
+import 'ai/ai_study_forge_view.dart';
 
 /// --- VIEW 1: STUDENT RPG QUEST BOARD ---
 /// Above-the-fold layout placing Hero XP + Start Quiz side-by-side with
@@ -63,6 +64,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         setState(() => _joinError = 'This quiz has no questions yet.');
         return;
       }
+      ref.read(activeCustomPracticeProvider.notifier).state = null;
       ref.read(activeStudentQuizProvider.notifier).state = bundle;
       _joinCodeController.clear();
       widget.onStartQuiz();
@@ -77,8 +79,19 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   void _startSoloQuiz({String? category}) {
     ref.read(activeStudentQuizProvider.notifier).state = null;
+    ref.read(activeCustomPracticeProvider.notifier).state = null;
     ref.read(selectedCategoryProvider.notifier).state = category;
     widget.onStartQuiz();
+  }
+
+  void _openAiStudyForge() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AiStudyForgeView(
+          onStartSoloPractice: widget.onStartQuiz,
+        ),
+      ),
+    );
   }
 
   @override
@@ -167,6 +180,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
                       expand: !isWide,
                       onPressed: () => _startSoloQuiz(),
+                    ),
+                    PixelButton(
+                      key: const Key('student_ai_forge_button'),
+                      label: 'AI Study Forge',
+                      variant: PixelButtonVariant.secondary,
+                      icon: const PixelSpriteIcon(PixelSprite.spark, size: 18),
+                      expand: !isWide,
+                      onPressed: _openAiStudyForge,
                     ),
                     Text(
                       '10 random questions across all topics',

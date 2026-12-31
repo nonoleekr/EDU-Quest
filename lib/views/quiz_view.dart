@@ -26,6 +26,7 @@ import '../widgets/pixel/pixel_panel.dart';
 import '../widgets/pixel/pixel_progress_bar.dart';
 import '../widgets/pixel/pixel_responsive.dart';
 import '../widgets/pixel/pixel_sprites.dart';
+import 'ai/study_guide_viewer_view.dart';
 
 /// --- VIEW 2: RPG BATTLE QUIZ MODULE ---
 /// Supports Teacher-assigned quizzes (with pre-quiz briefing, free back/next
@@ -108,6 +109,30 @@ class _QuizViewState extends ConsumerState<QuizView> {
       });
       _setQuizInProgress(false);
     } else {
+      final customPractice = ref.read(activeCustomPracticeProvider);
+      if (customPractice != null && customPractice.questions.isNotEmpty) {
+        setState(() {
+          _assignedBundle = null;
+          _sessionCategory = customPractice.title;
+          _questions = customPractice.questions;
+          _selectedIndexes = List<int?>.filled(customPractice.questions.length, null);
+          _currentQuestionIndex = 0;
+          _isAnswered = false;
+          _awaitingBriefingStart = false;
+          _quizFinished = false;
+          _submitting = false;
+          _result = null;
+          _reviews = const [];
+          _xpEarned = 0;
+          _isGraded = true;
+          _submitError = null;
+          _secondsRemaining = QuizSessionService.timeLimitSeconds;
+        });
+        _setQuizInProgress(true);
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+        return;
+      }
+
       final bank = ref.read(questionRepositoryProvider).getAll();
       final category = ref.read(selectedCategoryProvider);
       final session = QuizSessionService().buildSession(bank, category: category);
@@ -228,6 +253,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
       _timer?.cancel();
       ref.read(quizInProgressProvider.notifier).state = false;
       ref.read(activeStudentQuizProvider.notifier).state = null;
+      ref.read(activeCustomPracticeProvider.notifier).state = null;
       widget.onExitToHome?.call();
     }
   }
@@ -236,6 +262,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
     _timer?.cancel();
     ref.read(quizInProgressProvider.notifier).state = false;
     ref.read(activeStudentQuizProvider.notifier).state = null;
+    ref.read(activeCustomPracticeProvider.notifier).state = null;
     widget.onExitToHome?.call();
   }
 
@@ -483,6 +510,20 @@ class _QuizViewState extends ConsumerState<QuizView> {
                   icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
                   onPressed: _beginAssignedQuiz,
                 ),
+                if (bundle.studyGuide != null)
+                  PixelButton(
+                    key: const Key('briefing_read_tome_button'),
+                    label: 'Read Study Tome',
+                    variant: PixelButtonVariant.gold,
+                    icon: const PixelSpriteIcon(PixelSprite.tome, size: 18),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => StudyGuideViewerView(guide: bundle.studyGuide!),
+                        ),
+                      );
+                    },
+                  ),
                 if (widget.onExitToHome != null)
                   PixelButton(
                     label: 'Back to Home',
