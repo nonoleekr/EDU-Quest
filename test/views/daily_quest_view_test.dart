@@ -95,6 +95,10 @@ void main() {
 
     expect(find.byKey(const Key('daily_quest_title')), findsOneWidget);
     expect(find.text('Daily Quest #31'), findsOneWidget);
+    expect(find.byKey(const Key('daily_start_button')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('daily_start_button')));
+    await tester.pumpAndSettle();
 
     // Complete all 5 escalating stages (including Boss 2x on stage 5), finding
     // the correct answer by text since options are deterministically shuffled.

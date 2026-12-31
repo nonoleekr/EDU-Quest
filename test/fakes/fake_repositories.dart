@@ -1,4 +1,5 @@
 import 'package:eduquest/data/local/demo_store.dart';
+import 'package:eduquest/data/local/user_scope.dart';
 import 'package:eduquest/data/repositories/attempt_repository.dart';
 import 'package:eduquest/data/repositories/profile_repository.dart';
 import 'package:eduquest/data/repositories/question_repository.dart';
@@ -47,25 +48,68 @@ class FakeQuestionRepository implements QuestionRepository {
 }
 
 class FakeAttemptRepository implements AttemptRepository {
-  final List<QuizAttempt> _attempts = [];
+  final Map<String, List<QuizAttempt>> _attemptsByScope = {};
 
   @override
-  Future<void> add(QuizAttempt attempt) async => _attempts.add(attempt);
-
-  @override
-  List<QuizAttempt> getAll() => List.unmodifiable(_attempts);
-}
-
-class FakeProfileRepository implements ProfileRepository {
-  UserProfile? _profile;
-
-  @override
-  UserProfile getOrCreate({String defaultName = 'Player'}) {
-    return _profile ??= UserProfile(name: defaultName);
+  Future<void> addForUser(String scopeId, QuizAttempt attempt) async {
+    _attemptsByScope.putIfAbsent(scopeId, () => []).add(attempt);
   }
 
   @override
-  Future<void> save(UserProfile profile) async => _profile = profile;
+  List<QuizAttempt> getAllForUser(String scopeId) =>
+      List.unmodifiable(_attemptsByScope[scopeId] ?? const []);
+
+  @override
+  Future<void> clearForUsers(Iterable<String> scopeIds) async {
+    for (final id in scopeIds) {
+      _attemptsByScope.remove(id);
+    }
+  }
+
+  @override
+  Future<void> add(QuizAttempt attempt) =>
+      addForUser(UserScope.guestScopeId, attempt);
+
+  @override
+  List<QuizAttempt> getAll() => getAllForUser(UserScope.guestScopeId);
+}
+
+class FakeProfileRepository implements ProfileRepository {
+  final Map<String, UserProfile> _profilesByScope = {};
+
+  @override
+  UserProfile? getForUser(String scopeId) => _profilesByScope[scopeId];
+
+  @override
+  UserProfile getOrCreateForUser(
+    String scopeId, {
+    String defaultName = 'Player',
+  }) {
+    return _profilesByScope.putIfAbsent(
+      scopeId,
+      () => UserProfile(name: defaultName),
+    );
+  }
+
+  @override
+  Future<void> saveForUser(String scopeId, UserProfile profile) async {
+    _profilesByScope[scopeId] = profile;
+  }
+
+  @override
+  Future<void> clearForUsers(Iterable<String> scopeIds) async {
+    for (final id in scopeIds) {
+      _profilesByScope.remove(id);
+    }
+  }
+
+  @override
+  UserProfile getOrCreate({String defaultName = 'Player'}) =>
+      getOrCreateForUser(UserScope.guestScopeId, defaultName: defaultName);
+
+  @override
+  Future<void> save(UserProfile profile) =>
+      saveForUser(UserScope.guestScopeId, profile);
 }
 
 class FakeDemoStore implements DemoStore {

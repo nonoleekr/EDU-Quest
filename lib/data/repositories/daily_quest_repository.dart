@@ -6,6 +6,7 @@ import '../../models/question.dart';
 import '../../models/quiz.dart';
 import '../../services/daily_quest_service.dart';
 import '../local/demo_store.dart';
+import '../local/user_scope.dart';
 import 'question_repository.dart';
 
 /// Persists Daily Quest results and streaks locally (works for zero-signup
@@ -28,26 +29,38 @@ class HiveDailyQuestStore implements DemoStore {
   Future<void> clear() => _box.clear();
 }
 
+class _ScopedDailyState {
+  _ScopedDailyState({
+    Map<String, DailyQuestResult>? results,
+    this.stats = const DailyQuestStats(),
+    this.inProgress,
+  }) : resultsByDate = results ?? {};
+
+  final Map<String, DailyQuestResult> resultsByDate;
+  DailyQuestStats stats;
+  DailyQuestProgress? inProgress;
+}
+
 class DailyQuestRepository {
   DailyQuestRepository({
     required this.questionRepository,
     this.store,
     this.supabaseClient,
-  }) {
-    _restore();
-  }
-
-  static const _storeKey = 'daily_quest_state_v1';
+  });
 
   final QuestionRepository questionRepository;
   final DemoStore? store;
   final SupabaseClient? supabaseClient;
 
-  final Map<String, DailyQuestResult> _resultsByDate = {};
-  DailyQuestStats _stats = const DailyQuestStats();
+  final Map<String, _ScopedDailyState> _cacheByScope = {};
 
-  void _restore() {
-    final saved = store?.readJson(_storeKey, (json) {
+  _ScopedDailyState _stateFor(String scopeId) {
+    return _cacheByScope.putIfAbsent(scopeId, () => _restoreScope(scopeId));
+  }
+
+  _ScopedDailyState _restoreScope(String scopeId) {
+    final key = UserScope.dailyQuestKey(scopeId);
+    final saved = store?.readJson(key, (json) {
       final rawResults = json['results'] as Map? ?? const {};
       final results = <String, DailyQuestResult>{};
       for (final entry in rawResults.entries) {
@@ -60,35 +73,80 @@ class DailyQuestRepository {
       final stats = rawStats is Map
           ? DailyQuestStats.fromJson(Map<String, dynamic>.from(rawStats))
           : const DailyQuestStats();
-      return (results: results, stats: stats);
+      final rawProgress = json['in_progress'];
+      final progress = rawProgress is Map
+          ? DailyQuestProgress.fromJson(Map<String, dynamic>.from(rawProgress))
+          : null;
+      return _ScopedDailyState(results: results, stats: stats, inProgress: progress);
     });
-    if (saved == null) return;
-    _resultsByDate
-      ..clear()
-      ..addAll(saved.results);
-    _stats = saved.stats;
+    return saved ?? _ScopedDailyState();
   }
 
-  Future<void> _save() async {
-    await store?.writeJson(_storeKey, {
+  Future<void> _saveScope(String scopeId) async {
+    final state = _stateFor(scopeId);
+    await store?.writeJson(UserScope.dailyQuestKey(scopeId), {
       'results': {
-        for (final entry in _resultsByDate.entries) entry.key: entry.value.toJson(),
+        for (final entry in state.resultsByDate.entries) entry.key: entry.value.toJson(),
       },
-      'stats': _stats.toJson(),
+      'stats': state.stats.toJson(),
+      if (state.inProgress != null) 'in_progress': state.inProgress!.toJson(),
     });
   }
 
-  DailyQuestStats getStats() => _stats;
+  DailyQuestStats getStats({String scopeId = UserScope.guestScopeId}) =>
+      _stateFor(scopeId).stats;
 
-  DailyQuestResult? getSavedResult(String dateYmd) => _resultsByDate[dateYmd];
+  DailyQuestResult? getSavedResult(
+    String dateYmd, {
+    String scopeId = UserScope.guestScopeId,
+  }) =>
+      _stateFor(scopeId).resultsByDate[dateYmd];
+
+  /// Returns an in-progress Daily Quest record ONLY when it matches [dateYmd]
+  /// (yesterday's unfinished attempt never carries over into today).
+  DailyQuestProgress? getInProgress(
+    String dateYmd, {
+    String scopeId = UserScope.guestScopeId,
+  }) {
+    final progress = _stateFor(scopeId).inProgress;
+    if (progress == null || progress.questDate != dateYmd) return null;
+    return progress;
+  }
+
+  Future<void> saveInProgress(
+    DailyQuestProgress progress, {
+    String scopeId = UserScope.guestScopeId,
+  }) async {
+    _stateFor(scopeId).inProgress = progress;
+    await _saveScope(scopeId);
+  }
+
+  Future<void> clearInProgress({String scopeId = UserScope.guestScopeId}) async {
+    _stateFor(scopeId).inProgress = null;
+    await _saveScope(scopeId);
+  }
+
+  /// Clears saved Daily Quest state ONLY for the specified demo/guest user scopes.
+  Future<void> clearForUsers(Iterable<String> scopeIds) async {
+    for (final scopeId in scopeIds) {
+      _cacheByScope.remove(scopeId);
+      await store?.writeJson(UserScope.dailyQuestKey(scopeId), {
+        'results': <String, dynamic>{},
+        'stats': const DailyQuestStats().toJson(),
+      });
+    }
+  }
 
   /// Loads today's Daily Quest. When signed into Supabase Cloud Mode, tries
   /// `get_daily_quest` RPC first; falls back deterministically to the curated
   /// local bank so Daily Quest is always playable (including zero-signup guests).
-  Future<({DailyQuest quest, DailyQuestResult? existingResult})> loadQuest({
+  Future<({DailyQuest quest, DailyQuestResult? existingResult, DailyQuestProgress? inProgress})>
+      loadQuest({
     DateTime? now,
+    String scopeId = UserScope.guestScopeId,
   }) async {
     final dateYmd = DailyQuestService.mytDateString(now);
+    final scoped = _stateFor(scopeId);
 
     final client = supabaseClient;
     if (client != null && client.auth.currentUser != null) {
@@ -134,7 +192,7 @@ class DailyQuestRepository {
               isCloud: true,
             );
 
-            DailyQuestResult? existing = _resultsByDate[quest.questDate];
+            DailyQuestResult? existing = scoped.resultsByDate[quest.questDate];
             final rawExisting = data['existing_attempt'];
             if (existing == null && rawExisting is Map) {
               final ex = Map<String, dynamic>.from(rawExisting);
@@ -148,13 +206,19 @@ class DailyQuestRepository {
                 total: (ex['total'] as num?)?.toInt() ?? quest.questions.length,
                 score: (ex['score'] as num?)?.toInt() ?? 0,
                 elapsedMs: (ex['elapsed_ms'] as num?)?.toInt() ?? 0,
-                streakAfter: _stats.currentStreak > 0 ? _stats.currentStreak : 1,
+                streakAfter: scoped.stats.currentStreak > 0 ? scoped.stats.currentStreak : 1,
                 completedAt: ex['completed_at'] != null
                     ? DateTime.tryParse(ex['completed_at'] as String) ?? DateTime.now()
                     : DateTime.now(),
               );
             }
-            return (quest: quest, existingResult: existing);
+            return (
+              quest: quest,
+              existingResult: existing,
+              inProgress: existing != null
+                  ? null
+                  : getInProgress(quest.questDate, scopeId: scopeId),
+            );
           }
         }
       } catch (_) {
@@ -167,18 +231,30 @@ class DailyQuestRepository {
       dateYmd: dateYmd,
       bank: bank,
     );
-    return (quest: quest, existingResult: _resultsByDate[dateYmd]);
+    final existing = scoped.resultsByDate[dateYmd];
+    return (
+      quest: quest,
+      existingResult: existing,
+      inProgress: existing != null ? null : getInProgress(dateYmd, scopeId: scopeId),
+    );
   }
 
   /// Submits and persists today's Daily Quest result (enforcing once-per-day
-  /// completion and updating the player's Daily Quest streak).
+  /// completion and updating the player's Daily Quest streak). Clears any saved
+  /// in-progress record ONLY after the final result is stored cleanly.
   Future<DailyQuestResult> submitAttempt({
     required DailyQuest quest,
     required List<int?> selectedIndexes,
     required List<int> perQuestionMs,
+    String scopeId = UserScope.guestScopeId,
   }) async {
-    final existing = _resultsByDate[quest.questDate];
-    if (existing != null) return existing;
+    final scoped = _stateFor(scopeId);
+    final existing = scoped.resultsByDate[quest.questDate];
+    if (existing != null) {
+      scoped.inProgress = null;
+      await _saveScope(scopeId);
+      return existing;
+    }
 
     final totalElapsed = perQuestionMs.fold<int>(0, (sum, ms) => sum + ms);
 
@@ -199,7 +275,7 @@ class DailyQuestRepository {
           QuestionReview.fromJson(Map<String, dynamic>.from(item as Map)),
       ];
 
-      _stats = DailyQuestService.nextStreakStats(_stats, quest.questDate);
+      scoped.stats = DailyQuestService.nextStreakStats(scoped.stats, quest.questDate);
       final result = DailyQuestResult(
         questDate: quest.questDate,
         questNumber: quest.questNumber,
@@ -209,12 +285,13 @@ class DailyQuestRepository {
         total: (data['total'] as num).toInt(),
         score: (data['score'] as num).toInt(),
         elapsedMs: totalElapsed,
-        streakAfter: _stats.currentStreak,
+        streakAfter: scoped.stats.currentStreak,
         reviews: reviews,
         completedAt: DateTime.now(),
       );
-      _resultsByDate[quest.questDate] = result;
-      await _save();
+      scoped.resultsByDate[quest.questDate] = result;
+      scoped.inProgress = null;
+      await _saveScope(scopeId);
       return result;
     }
 
@@ -250,7 +327,7 @@ class DailyQuestRepository {
       );
     }
 
-    _stats = DailyQuestService.nextStreakStats(_stats, quest.questDate);
+    scoped.stats = DailyQuestService.nextStreakStats(scoped.stats, quest.questDate);
     final result = DailyQuestResult(
       questDate: quest.questDate,
       questNumber: quest.questNumber,
@@ -260,12 +337,13 @@ class DailyQuestRepository {
       total: quest.questions.length,
       score: score,
       elapsedMs: totalElapsed,
-      streakAfter: _stats.currentStreak,
+      streakAfter: scoped.stats.currentStreak,
       reviews: reviews,
       completedAt: DateTime.now(),
     );
-    _resultsByDate[quest.questDate] = result;
-    await _save();
+    scoped.resultsByDate[quest.questDate] = result;
+    scoped.inProgress = null;
+    await _saveScope(scopeId);
     return result;
   }
 }

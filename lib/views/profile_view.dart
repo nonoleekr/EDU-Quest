@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/badges_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/quiz_providers.dart';
+import '../providers/repository_providers.dart';
 import '../services/gamification_service.dart';
 import '../theme/pixel_theme.dart';
 import '../widgets/pixel/pixel_badge.dart';
@@ -260,6 +261,14 @@ class ProfileView extends ConsumerWidget {
               variant: PixelButtonVariant.danger,
               onPressed: () {
                 ref.read(profileProvider.notifier).reset();
+                if (!ref.read(isSupabaseConfiguredProvider)) {
+                  ref.read(authProvider.notifier).syncStats(
+                        xp: 0,
+                        streak: 0,
+                        lastActiveDate: null,
+                        highScorePercent: 0,
+                      );
+                }
                 Navigator.of(ctx).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Your stats have been reset.')),

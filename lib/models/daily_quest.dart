@@ -200,3 +200,83 @@ class DailyQuestStats {
         totalCompleted: (json['total_completed'] as num?)?.toInt() ?? 0,
       );
 }
+
+/// Persisted mid-quest state so refreshing, pressing browser Back, or leaving
+/// in-app resumes at the exact stage with wall-clock elapsed time preserved.
+class DailyQuestProgress {
+  const DailyQuestProgress({
+    required this.questDate,
+    required this.questNumber,
+    required this.isCloud,
+    this.questionIds = const [],
+    required this.currentStageIndex,
+    required this.stageStartedAt,
+    required this.stageLocked,
+    required this.selectedAnswers,
+    required this.perQuestionMs,
+    required this.liveTiles,
+    required this.runningScore,
+    this.lastStagePoints = 0,
+  });
+
+  final String questDate;
+  final int questNumber;
+  final bool isCloud;
+  final List<String> questionIds;
+  final int currentStageIndex;
+  final DateTime stageStartedAt;
+  final bool stageLocked;
+
+  /// Original option indexes selected per stage (null if unanswered/timed out).
+  final List<int?> selectedAnswers;
+  final List<int> perQuestionMs;
+  final List<DailyTile?> liveTiles;
+  final int runningScore;
+  final int lastStagePoints;
+
+  Map<String, dynamic> toJson() => {
+        'quest_date': questDate,
+        'quest_number': questNumber,
+        'is_cloud': isCloud,
+        'question_ids': questionIds,
+        'current_stage_index': currentStageIndex,
+        'stage_started_at': stageStartedAt.toUtc().toIso8601String(),
+        'stage_locked': stageLocked,
+        'selected_answers': selectedAnswers,
+        'per_question_ms': perQuestionMs,
+        'live_tiles': [for (final t in liveTiles) t?.code],
+        'running_score': runningScore,
+        'last_stage_points': lastStagePoints,
+      };
+
+  factory DailyQuestProgress.fromJson(Map<String, dynamic> json) {
+    final rawQuestionIds = (json['question_ids'] as List?) ?? const [];
+    final rawAnswers = (json['selected_answers'] as List?) ?? const [];
+    final rawMs = (json['per_question_ms'] as List?) ?? const [];
+    final rawTiles = (json['live_tiles'] as List?) ?? const [];
+    return DailyQuestProgress(
+      questDate: (json['quest_date'] as String?) ?? '',
+      questNumber: (json['quest_number'] as num?)?.toInt() ?? 1,
+      isCloud: (json['is_cloud'] as bool?) ?? false,
+      questionIds: [for (final item in rawQuestionIds) item.toString()],
+      currentStageIndex: (json['current_stage_index'] as num?)?.toInt() ?? 0,
+      stageStartedAt: json['stage_started_at'] != null
+          ? DateTime.tryParse(json['stage_started_at'] as String)?.toUtc() ??
+              DateTime.now().toUtc()
+          : DateTime.now().toUtc(),
+      stageLocked: (json['stage_locked'] as bool?) ?? false,
+      selectedAnswers: [
+        for (final item in rawAnswers) item == null ? null : (item as num).toInt(),
+      ],
+      perQuestionMs: [
+        for (final item in rawMs) (item as num).toInt(),
+      ],
+      liveTiles: [
+        for (final item in rawTiles)
+          item == null ? null : DailyTile.fromCode(item.toString()),
+      ],
+      runningScore: (json['running_score'] as num?)?.toInt() ?? 0,
+      lastStagePoints: (json['last_stage_points'] as num?)?.toInt() ?? 0,
+    );
+  }
+}

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,10 +32,15 @@ class DailyQuestView extends ConsumerStatefulWidget {
 }
 
 class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
+  String? _initializedSessionKey;
   DailyQuest? _quest;
   DailyQuestResult? _result;
   List<List<int>> _optionOrders = const [];
+  bool _awaitingStart = false;
+  bool _progressMismatch = false;
+  bool? _savedProgressWasCloud;
   int _stageIndex = 0;
+  DateTime? _stageStartedAt;
   final List<int?> _selectedAnswers = [];
   final List<int> _perQuestionMs = [];
   final List<DailyTile?> _liveTiles = [];
@@ -69,15 +75,63 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     super.dispose();
   }
 
+  DateTime _nowUtc() => ref.read(dailyQuestNowProvider)().toUtc();
+
+  String _scopeId() => ref.read(dailyQuestScopeIdProvider);
+
   void _refreshNextCountdown() {
     final now = ref.read(dailyQuestNowProvider)();
     _untilNextQuest = DailyQuestService.timeUntilNextQuestMyt(now);
   }
 
-  void _initQuestSession(DailyQuest quest, DailyQuestResult? existing) {
-    if (_quest?.questDate == quest.questDate) return;
+  bool _questionIdsMatch(List<String> savedIds, DailyQuest quest) {
+    if (savedIds.length != quest.questions.length) return false;
+    for (var i = 0; i < savedIds.length; i++) {
+      if (savedIds[i] != quest.questions[i].question.id) return false;
+    }
+    return true;
+  }
+
+  void _persistCurrentProgress() {
+    final quest = _quest;
+    if (quest == null || _result != null || _awaitingStart || _progressMismatch) return;
+    final progress = DailyQuestProgress(
+      questDate: quest.questDate,
+      questNumber: quest.questNumber,
+      isCloud: quest.isCloud,
+      questionIds: [for (final dq in quest.questions) dq.question.id],
+      currentStageIndex: _stageIndex,
+      stageStartedAt: _stageStartedAt ?? _nowUtc(),
+      stageLocked: _stageLocked,
+      selectedAnswers: List<int?>.from(_selectedAnswers),
+      perQuestionMs: List<int>.from(_perQuestionMs),
+      liveTiles: List<DailyTile?>.from(_liveTiles),
+      runningScore: _runningScore,
+      lastStagePoints: _lastStagePoints,
+    );
+    ref.read(dailyQuestRepositoryProvider).saveInProgress(
+          progress,
+          scopeId: _scopeId(),
+        );
+  }
+
+  void _initQuestSession(
+    DailyQuest quest,
+    DailyQuestResult? existing,
+    DailyQuestProgress? savedProgress,
+    String scopeId,
+  ) {
+    final qSignature = quest.questions.map((dq) => dq.question.id).join(',');
+    final sessionKey = '$scopeId::${quest.questDate}::${quest.isCloud}::$qSignature';
+    if (_initializedSessionKey == sessionKey) return;
+    _initializedSessionKey = sessionKey;
+    _questionTimer?.cancel();
+
     _quest = quest;
     _result = existing;
+    _submitError = null;
+    _progressMismatch = false;
+    _savedProgressWasCloud = null;
     _optionOrders = [
       for (var i = 0; i < quest.questions.length; i++)
         OptionShuffleService.buildDisplayOrder(
@@ -88,7 +142,121 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           ]),
         ),
     ];
+
+    if (existing != null || quest.questions.isEmpty) {
+      _awaitingStart = false;
+      _stageIndex = 0;
+      _stageStartedAt = null;
+      _stageLocked = false;
+      _selectedAnswers
+        ..clear()
+        ..addAll(List<int?>.filled(quest.questions.length, null));
+      _perQuestionMs
+        ..clear()
+        ..addAll(List<int>.filled(quest.questions.length, 0));
+      _liveTiles
+        ..clear()
+        ..addAll(List<DailyTile?>.filled(quest.questions.length, null));
+      _runningScore = 0;
+      _lastStagePoints = 0;
+      return;
+    }
+
+    if (savedProgress != null && savedProgress.questDate == quest.questDate) {
+      final matchesQuest = savedProgress.isCloud == quest.isCloud &&
+          _questionIdsMatch(savedProgress.questionIds, quest);
+      if (!matchesQuest) {
+        // Never overwrite saved progress when cloud/local question sets differ.
+        _progressMismatch = true;
+        _savedProgressWasCloud = savedProgress.isCloud;
+        _awaitingStart = false;
+        _stageIndex = 0;
+        _stageStartedAt = null;
+        _stageLocked = false;
+        _selectedAnswers
+          ..clear()
+          ..addAll(List<int?>.filled(quest.questions.length, null));
+        _perQuestionMs
+          ..clear()
+          ..addAll(List<int>.filled(quest.questions.length, 0));
+        _liveTiles
+          ..clear()
+          ..addAll(List<DailyTile?>.filled(quest.questions.length, null));
+        _runningScore = 0;
+        _lastStagePoints = 0;
+        return;
+      }
+
+      final total = quest.questions.length;
+      _awaitingStart = false;
+      _selectedAnswers
+        ..clear()
+        ..addAll([
+          for (var i = 0; i < total; i++)
+            i < savedProgress.selectedAnswers.length ? savedProgress.selectedAnswers[i] : null,
+        ]);
+      _perQuestionMs
+        ..clear()
+        ..addAll([
+          for (var i = 0; i < total; i++)
+            i < savedProgress.perQuestionMs.length ? savedProgress.perQuestionMs[i] : 0,
+        ]);
+      _liveTiles
+        ..clear()
+        ..addAll([
+          for (var i = 0; i < total; i++)
+            i < savedProgress.liveTiles.length ? savedProgress.liveTiles[i] : null,
+        ]);
+      _runningScore = savedProgress.runningScore;
+      _lastStagePoints = savedProgress.lastStagePoints;
+
+      final savedIdx = savedProgress.currentStageIndex.clamp(0, total - 1);
+      if (savedProgress.stageLocked && savedIdx < total - 1) {
+        // Left after locking an answer: resume cleanly on the next stage.
+        _stageIndex = savedIdx + 1;
+        _stageLocked = false;
+        _lastStagePoints = 0;
+        _stageStartedAt = _nowUtc();
+        _startStageTimer(quest.questions[_stageIndex].timeLimitSec, initialElapsedMs: 0);
+        _persistCurrentProgress();
+        return;
+      }
+
+      _stageIndex = savedIdx;
+      _stageLocked = savedProgress.stageLocked;
+      _stageStartedAt = savedProgress.stageStartedAt;
+
+      if (_stageLocked) {
+        _secondsLeft = 0;
+        _elapsedQuestionMs = _perQuestionMs[_stageIndex];
+        return;
+      }
+
+      // Left mid-question: elapsed wall-clock time keeps running (no refund).
+      final dq = quest.questions[_stageIndex];
+      final limitMs = dq.timeLimitSec * 1000;
+      final elapsedMs = _nowUtc().difference(savedProgress.stageStartedAt).inMilliseconds;
+      if (elapsedMs >= limitMs) {
+        _elapsedQuestionMs = limitMs;
+        _secondsLeft = 0;
+        _selectedAnswers[_stageIndex] = null;
+        _perQuestionMs[_stageIndex] = limitMs;
+        _liveTiles[_stageIndex] = DailyTile.skipped;
+        _lastStagePoints = 0;
+        _stageLocked = true;
+        _persistCurrentProgress();
+      } else {
+        final clampedElapsed = elapsedMs < 0 ? 0 : elapsedMs;
+        _startStageTimer(dq.timeLimitSec, initialElapsedMs: clampedElapsed);
+      }
+      return;
+    }
+
+    // Fresh attempt: wait on the short start screen so Stage 1 timer starts
+    // only when the player clicks Start Daily Quest.
+    _awaitingStart = true;
     _stageIndex = 0;
+    _stageStartedAt = null;
     _selectedAnswers
       ..clear()
       ..addAll(List<int?>.filled(quest.questions.length, null));
@@ -101,24 +269,38 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     _runningScore = 0;
     _lastStagePoints = 0;
     _stageLocked = false;
-    _submitError = null;
-
-    if (existing == null && quest.questions.isNotEmpty) {
-      _startStageTimer(quest.questions.first.timeLimitSec);
-    }
   }
 
-  void _startStageTimer(int timeLimitSec) {
+  void _beginDailyQuest() {
+    final quest = _quest;
+    if (quest == null || quest.questions.isEmpty || !_awaitingStart) return;
+    setState(() {
+      _awaitingStart = false;
+      _stageIndex = 0;
+      _stageLocked = false;
+      _stageStartedAt = _nowUtc();
+    });
+    _startStageTimer(quest.questions.first.timeLimitSec, initialElapsedMs: 0);
+    _persistCurrentProgress();
+  }
+
+  void _startStageTimer(int timeLimitSec, {int initialElapsedMs = 0}) {
     _questionTimer?.cancel();
-    _secondsLeft = timeLimitSec;
-    _elapsedQuestionMs = 0;
+    final limitMs = timeLimitSec * 1000;
+    _elapsedQuestionMs = initialElapsedMs.clamp(0, limitMs);
+    _secondsLeft = ((limitMs - _elapsedQuestionMs) / 1000).ceil().clamp(0, timeLimitSec);
     _questionTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
       if (!mounted || _stageLocked || _result != null) {
         timer.cancel();
         return;
       }
-      final nextElapsed = _elapsedQuestionMs + 250;
-      final limitMs = timeLimitSec * 1000;
+      final startedAt = _stageStartedAt;
+      final nextElapsed = startedAt != null
+          ? math.min(
+              limitMs,
+              math.max(_elapsedQuestionMs, _nowUtc().difference(startedAt).inMilliseconds),
+            )
+          : math.min(limitMs, _elapsedQuestionMs + 250);
       if (nextElapsed >= limitMs) {
         timer.cancel();
         setState(() {
@@ -137,7 +319,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
 
   void _lockAnswer(int? optionIndex) {
     final quest = _quest;
-    if (quest == null || _stageLocked || _result != null) return;
+    if (quest == null || _stageLocked || _result != null || _awaitingStart) return;
     _questionTimer?.cancel();
 
     final dq = quest.questions[_stageIndex];
@@ -155,6 +337,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
         _lastStagePoints = 0;
         _liveTiles[_stageIndex] = optionIndex == null ? DailyTile.skipped : null;
       });
+      _persistCurrentProgress();
       return;
     }
 
@@ -178,6 +361,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       _lastStagePoints = outcome.points;
       _runningScore += outcome.points;
     });
+    _persistCurrentProgress();
   }
 
   Future<void> _nextStageOrFinish() async {
@@ -189,8 +373,10 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
         _stageIndex += 1;
         _stageLocked = false;
         _lastStagePoints = 0;
+        _stageStartedAt = _nowUtc();
       });
-      _startStageTimer(quest.questions[_stageIndex].timeLimitSec);
+      _startStageTimer(quest.questions[_stageIndex].timeLimitSec, initialElapsedMs: 0);
+      _persistCurrentProgress();
       return;
     }
 
@@ -204,6 +390,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
             quest: quest,
             selectedIndexes: List<int?>.from(_selectedAnswers),
             perQuestionMs: List<int>.from(_perQuestionMs),
+            scopeId: _scopeId(),
           );
       ref.invalidate(todayDailyQuestProvider);
       if (!mounted) return;
@@ -214,6 +401,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
         _submitting = false;
       });
     } catch (e) {
+      // Keep saved in-progress record intact so the player can retry cleanly.
       if (!mounted) return;
       setState(() {
         _submitting = false;
@@ -230,7 +418,47 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     );
   }
 
-  void _leaveDaily() {
+  Future<void> _leaveDaily() async {
+    final inProgressActive = _quest != null &&
+        !_awaitingStart &&
+        !_progressMismatch &&
+        _result == null &&
+        _quest!.questions.isNotEmpty;
+    if (inProgressActive) {
+      _persistCurrentProgress();
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            'Leave Daily Quest?',
+            style: PixelTheme.displayStyle(16, color: ctx.pixel.ink, weight: FontWeight.w700),
+          ),
+          content: Text(
+            'Your progress is saved. The timer for this question keeps running.',
+            style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+          ),
+          actions: [
+            PixelButton(
+              label: 'Stay',
+              compact: true,
+              variant: PixelButtonVariant.outline,
+              onPressed: () => Navigator.pop(ctx, false),
+            ),
+            PixelButton(
+              key: const Key('daily_confirm_leave_button'),
+              label: 'Leave',
+              compact: true,
+              variant: PixelButtonVariant.gold,
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
+        ),
+      );
+      if (leave != true || !mounted) return;
+      ref.invalidate(todayDailyQuestProvider);
+    }
+
+    if (!mounted) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
       return;
@@ -286,7 +514,15 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           ),
         ),
         data: (bundle) {
-          _initQuestSession(bundle.quest, bundle.existingResult);
+          final scopeId = ref.watch(dailyQuestScopeIdProvider);
+          final repo = ref.read(dailyQuestRepositoryProvider);
+          final freshExisting =
+              repo.getSavedResult(bundle.quest.questDate, scopeId: scopeId) ??
+                  bundle.existingResult;
+          final freshProgress = freshExisting != null
+              ? null
+              : repo.getInProgress(bundle.quest.questDate, scopeId: scopeId);
+          _initQuestSession(bundle.quest, freshExisting, freshProgress, scopeId);
           final quest = _quest!;
 
           if (quest.questions.isEmpty) {
@@ -316,8 +552,211 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
             return _buildCompletedView(tokens, quest, result, discordCtx.isEmbedded);
           }
 
+          if (_progressMismatch) {
+            final offlineSavedNowOnline = _savedProgressWasCloud == false && quest.isCloud;
+            if (offlineSavedNowOnline) {
+              return PixelStateBanner(
+                key: const Key('daily_progress_mismatch_banner'),
+                icon: const PixelSpriteIcon(PixelSprite.crown, size: 44),
+                title: 'Online Daily Quest Available',
+                message:
+                    "Today's online Daily Quest is available now. Your saved offline progress will stay intact until you press Start Daily Quest.",
+                action: Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    PixelButton(
+                      key: const Key('daily_start_online_quest_button'),
+                      label: 'Start online quest',
+                      variant: PixelButtonVariant.gold,
+                      onPressed: () {
+                        setState(() {
+                          _progressMismatch = false;
+                          _savedProgressWasCloud = null;
+                          _awaitingStart = true;
+                          _stageIndex = 0;
+                          _stageStartedAt = null;
+                          _stageLocked = false;
+                          _selectedAnswers
+                            ..clear()
+                            ..addAll(List<int?>.filled(quest.questions.length, null));
+                          _perQuestionMs
+                            ..clear()
+                            ..addAll(List<int>.filled(quest.questions.length, 0));
+                          _liveTiles
+                            ..clear()
+                            ..addAll(List<DailyTile?>.filled(quest.questions.length, null));
+                          _runningScore = 0;
+                          _lastStagePoints = 0;
+                        });
+                      },
+                    ),
+                    PixelButton(
+                      label: 'Back',
+                      variant: PixelButtonVariant.outline,
+                      onPressed: _leaveDaily,
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final sourceLabel = _savedProgressWasCloud == true ? 'online' : 'offline';
+            return PixelStateBanner(
+              key: const Key('daily_progress_mismatch_banner'),
+              icon: const PixelSpriteIcon(PixelSprite.hourglass, size: 44),
+              title: 'Could Not Resume Daily Quest',
+              message:
+                  'Your saved progress belongs to a different $sourceLabel Daily Quest set. Your progress has been kept safe — reconnect and tap Retry to resume.',
+              action: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  PixelButton(
+                    key: const Key('daily_mismatch_retry_button'),
+                    label: 'Retry',
+                    variant: PixelButtonVariant.gold,
+                    onPressed: () {
+                      setState(() {
+                        _initializedSessionKey = null;
+                        _progressMismatch = false;
+                        _savedProgressWasCloud = null;
+                      });
+                      ref.invalidate(todayDailyQuestProvider);
+                    },
+                  ),
+                  PixelButton(
+                    label: 'Back',
+                    variant: PixelButtonVariant.outline,
+                    onPressed: _leaveDaily,
+                  ),
+                ],
+              ),
+            );
+          }
+
+          if (_awaitingStart) {
+            return _buildStartScreen(tokens, quest, discordCtx.isEmbedded);
+          }
+
           return _buildActiveStageView(tokens, quest, discordCtx.isEmbedded);
         },
+      ),
+    );
+  }
+
+  Widget _buildStartScreen(
+    PixelThemeTokens tokens,
+    DailyQuest quest,
+    bool inDiscord,
+  ) {
+    final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
+    return PixelResponsiveContainer(
+      maxWidth: 640,
+      child: PixelPanel(
+        key: const Key('daily_start_panel'),
+        color: tokens.surface,
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const PixelSpriteIcon(PixelSprite.crown, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        quest.title,
+                        key: const Key('daily_quest_title'),
+                        style: PixelTheme.displayStyle(18, color: tokens.primary),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${quest.questDate} · Asia/Kuala_Lumpur (UTC+8)',
+                        style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                PixelBadge(
+                  compact: true,
+                  color: tokens.gold,
+                  textColor: tokens.onGold,
+                  label: '${quest.questions.length} Questions',
+                ),
+                PixelBadge(
+                  compact: true,
+                  color: tokens.surfaceAlt,
+                  textColor: tokens.ink,
+                  leading: const PixelSpriteIcon(PixelSprite.hourglass, size: 14),
+                  label: '20s / stage · 12s Speed Round',
+                ),
+                PixelBadge(
+                  compact: true,
+                  color: tokens.flame,
+                  textColor: Colors.white,
+                  label: 'One Try Per Day',
+                ),
+                if (stats.currentStreak > 0)
+                  PixelBadge(
+                    compact: true,
+                    color: tokens.surfaceAlt,
+                    textColor: tokens.ink,
+                    leading: const PixelSpriteIcon(PixelSprite.flame, size: 14),
+                    label: '${stats.currentStreak}d streak',
+                  ),
+                if (inDiscord)
+                  PixelBadge(
+                    compact: true,
+                    color: tokens.primary,
+                    textColor: tokens.onPrimary,
+                    label: 'Discord Activity',
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            PixelPanel(
+              color: tokens.surfaceAlt,
+              shadowOffset: Offset.zero,
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Five escalating stages ending with a 2x Boss Question. The timer starts when you click Start Daily Quest, and your progress is saved if you step away.',
+                style: PixelTheme.bodyStyle(13, color: tokens.ink, height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                PixelButton(
+                  key: const Key('daily_start_button'),
+                  label: 'Start Daily Quest',
+                  variant: PixelButtonVariant.gold,
+                  icon: const PixelSpriteIcon(PixelSprite.spark, size: 18),
+                  onPressed: _beginDailyQuest,
+                ),
+                PixelButton(
+                  label: 'Back',
+                  variant: PixelButtonVariant.outline,
+                  onPressed: _leaveDaily,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -340,7 +779,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     final isBoss = dq.multiplier > 1;
     final lowOnTime = _secondsLeft <= 5 && !_stageLocked;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final stats = ref.read(dailyQuestRepositoryProvider).getStats();
+    final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
 
     return OptionKeyboardShortcuts(
       enabled: !_stageLocked && !_submitting && _result == null,
@@ -603,7 +1042,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     DailyQuestResult result,
     bool inDiscord,
   ) {
-    final stats = ref.read(dailyQuestRepositoryProvider).getStats();
+    final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
     final countdown = DailyQuestService.formatCountdown(_untilNextQuest);
 
     return PixelResponsiveContainer(

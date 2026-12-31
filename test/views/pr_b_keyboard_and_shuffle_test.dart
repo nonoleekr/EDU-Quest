@@ -125,10 +125,12 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: PixelTheme.dark(),
-            home: const DailyQuestView(),
+            home: DailyQuestView(key: UniqueKey()),
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('daily_start_button')));
       await tester.pumpAndSettle();
 
       // Press B -> locks display position 1 (`daily_option_1`).
@@ -336,10 +338,12 @@ void main() {
             container: container,
             child: MaterialApp(
               theme: PixelTheme.light(),
-              home: const DailyQuestView(),
+              home: DailyQuestView(key: UniqueKey()),
             ),
           ),
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('daily_start_button')));
         await tester.pumpAndSettle();
         return [
           for (var i = 0; i < 4; i++)
