@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -56,6 +56,76 @@ class LiveRoomRouteArgs {
 String _homeFor(String? userId, UserRole? role) {
   if (userId == null || role == null) return '/auth';
   return role == UserRole.teacher ? '/teacher' : '/student';
+}
+
+/// Redirects to the signed-in user's home page (or `/auth`) after the first
+/// frame when a route is restored via browser Forward/history without its
+/// in-memory `state.extra`.
+class _MissingRouteDataRedirect extends ConsumerStatefulWidget {
+  const _MissingRouteDataRedirect();
+
+  @override
+  ConsumerState<_MissingRouteDataRedirect> createState() =>
+      _MissingRouteDataRedirectState();
+}
+
+class _MissingRouteDataRedirectState
+    extends ConsumerState<_MissingRouteDataRedirect> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final user = ref.read(authProvider).user;
+      final target = _homeFor(user?.id, user?.role);
+      GoRouter.maybeOf(context)?.go(target);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+}
+
+/// Builds a route that requires typed `state.extra`, safely redirecting to the
+/// user's home page instead of throwing when `extra` is missing or wrong (e.g.
+/// after browser Back → Forward).
+@visibleForTesting
+Widget buildExtraGuardedRoute(String path, Object? extra) {
+  switch (path) {
+    case '/game-night/room/:roomId':
+      if (extra is LiveRoomRouteArgs) {
+        return LiveRoomView(
+          initialRoom: extra.initialRoom,
+          currentUserId: extra.currentUserId,
+          currentDisplayName: extra.currentDisplayName,
+        );
+      }
+      return const _MissingRouteDataRedirect();
+    case '/teacher/quiz/edit':
+      if (extra is Quiz) return QuizEditorView(existingQuiz: extra);
+      return const _MissingRouteDataRedirect();
+    case '/teacher/quiz/questions':
+      if (extra is Quiz) return QuestionManagerView(quiz: extra);
+      return const _MissingRouteDataRedirect();
+    case '/teacher/quiz/results':
+      if (extra is Quiz) return QuizAnalyticsView(quiz: extra);
+      return const _MissingRouteDataRedirect();
+    case '/study-tome':
+      if (extra is StudyTomeRouteArgs) {
+        return StudyGuideViewerView(
+          guide: extra.guide,
+          onStartSoloPractice: extra.onStartSoloPractice,
+        );
+      }
+      if (extra is StudyGuide) {
+        return StudyGuideViewerView(guide: extra);
+      }
+      return const _MissingRouteDataRedirect();
+    default:
+      return const _MissingRouteDataRedirect();
+  }
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -140,14 +210,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/game-night/room/:roomId',
-        builder: (context, state) {
-          final args = state.extra as LiveRoomRouteArgs;
-          return LiveRoomView(
-            initialRoom: args.initialRoom,
-            currentUserId: args.currentUserId,
-            currentDisplayName: args.currentDisplayName,
-          );
-        },
+        builder: (context, state) =>
+            buildExtraGuardedRoute('/game-night/room/:roomId', state.extra),
       ),
       GoRoute(
         path: '/teacher',
@@ -159,24 +223,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/teacher/quiz/edit',
-        builder: (context, state) {
-          final quiz = state.extra as Quiz;
-          return QuizEditorView(existingQuiz: quiz);
-        },
+        builder: (context, state) =>
+            buildExtraGuardedRoute('/teacher/quiz/edit', state.extra),
       ),
       GoRoute(
         path: '/teacher/quiz/questions',
-        builder: (context, state) {
-          final quiz = state.extra as Quiz;
-          return QuestionManagerView(quiz: quiz);
-        },
+        builder: (context, state) =>
+            buildExtraGuardedRoute('/teacher/quiz/questions', state.extra),
       ),
       GoRoute(
         path: '/teacher/quiz/results',
-        builder: (context, state) {
-          final quiz = state.extra as Quiz;
-          return QuizAnalyticsView(quiz: quiz);
-        },
+        builder: (context, state) =>
+            buildExtraGuardedRoute('/teacher/quiz/results', state.extra),
       ),
       GoRoute(
         path: '/student',
@@ -195,17 +253,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/study-tome',
-        builder: (context, state) {
-          final extra = state.extra;
-          if (extra is StudyTomeRouteArgs) {
-            return StudyGuideViewerView(
-              guide: extra.guide,
-              onStartSoloPractice: extra.onStartSoloPractice,
-            );
-          }
-          final guide = extra as StudyGuide;
-          return StudyGuideViewerView(guide: guide);
-        },
+        builder: (context, state) =>
+            buildExtraGuardedRoute('/study-tome', state.extra),
       ),
     ],
   );

@@ -68,6 +68,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   final AuthRepository _repo;
   StreamSubscription<AppUser?>? _authSub;
+  int _authOpSeq = 0;
 
   @override
   void dispose() {
@@ -77,16 +78,17 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<void> restoreSession() async {
     if (!mounted) return;
+    final seq = ++_authOpSeq;
     state = state.copyWith(
       isRestoringSession: true,
       clearSessionRestoreError: true,
     );
     try {
       final user = await _repo.restoreSession();
-      if (!mounted) return;
+      if (!mounted || seq != _authOpSeq) return;
       state = AuthState(user: user);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _authOpSeq) return;
       state = state.copyWith(
         isRestoringSession: false,
         sessionRestoreError: _formatError(e),
@@ -98,6 +100,7 @@ class AuthController extends StateNotifier<AuthState> {
     if (!mounted) return;
     // Ignore spurious null cloud events while an explicit local guest is active.
     if (user == null && state.user?.isGuest == true) return;
+    _authOpSeq++;
     state = AuthState(user: user);
   }
 
@@ -150,6 +153,7 @@ class AuthController extends StateNotifier<AuthState> {
       return false;
     }
 
+    _authOpSeq++;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repo.signUp(
@@ -158,9 +162,11 @@ class AuthController extends StateNotifier<AuthState> {
         displayName: displayName,
         role: role,
       );
+      if (!mounted) return true;
       state = AuthState(user: user);
       return true;
     } catch (e) {
+      if (!mounted) return false;
       state = state.copyWith(
         isLoading: false,
         errorMessage: _formatError(e),
@@ -190,12 +196,15 @@ class AuthController extends StateNotifier<AuthState> {
       return false;
     }
 
+    _authOpSeq++;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repo.signIn(email: trimmedEmail, password: password);
+      if (!mounted) return true;
       state = AuthState(user: user);
       return true;
     } catch (e) {
+      if (!mounted) return false;
       state = state.copyWith(
         isLoading: false,
         errorMessage: _formatError(e),
@@ -205,13 +214,17 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> continueAsGuest() async {
+    _authOpSeq++;
     state = state.copyWith(isLoading: true, clearError: true);
     final guest = await _repo.continueAsGuestStudent();
+    if (!mounted) return;
     state = AuthState(user: guest);
   }
 
   Future<void> signOut() async {
+    _authOpSeq++;
     await _repo.signOut();
+    if (!mounted) return;
     state = const AuthState();
   }
 

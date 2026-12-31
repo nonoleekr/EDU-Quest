@@ -275,6 +275,9 @@ class SupabaseAuthRepository implements AuthRepository {
     controller = StreamController<AppUser?>.broadcast(
       onListen: () {
         sub ??= _client.auth.onAuthStateChange.listen((authState) async {
+          // Initial session restoration is handled explicitly by restoreSession()
+          // so an async initialSession(null) cannot race with an in-flight signIn.
+          if (authState.event == AuthChangeEvent.initialSession) return;
           if (authState.event == AuthChangeEvent.signedOut) {
             if (_cachedUser?.isGuest != true) {
               _cachedUser = null;
@@ -315,21 +318,47 @@ class SupabaseAuthRepository implements AuthRepository {
       }
       return;
     }
-    final row = await _client
-        .from('profiles')
-        .select()
-        .eq('id', authUser.id)
-        .maybeSingle();
+
+    final requestedId = authUser.id;
+    final Map<String, dynamic>? row;
+    try {
+      row = await _client
+          .from('profiles')
+          .select()
+          .eq('id', requestedId)
+          .maybeSingle();
+    } catch (_) {
+      // Discard errors from a previous user's in-flight request if the active
+      // session signed out or switched to another user in the meantime.
+      if (_client.auth.currentUser?.id != requestedId) {
+        await _refreshCurrentUser();
+        return;
+      }
+      rethrow;
+    }
+
+    final currentAfter = _client.auth.currentUser;
+    if (currentAfter == null || isAnonymousUser(currentAfter)) {
+      if (_cachedUser?.isGuest != true) {
+        _cachedUser = null;
+      }
+      return;
+    }
+    if (currentAfter.id != requestedId) {
+      await _refreshCurrentUser();
+      return;
+    }
+
     if (row == null) {
       _cachedUser = AppUser(
-        id: authUser.id,
-        email: authUser.email ?? '',
-        displayName: (authUser.userMetadata?['display_name'] as String?) ?? 'Learner',
-        role: UserRole.fromString(authUser.userMetadata?['role'] as String?),
+        id: currentAfter.id,
+        email: currentAfter.email ?? '',
+        displayName: (currentAfter.userMetadata?['display_name'] as String?) ?? 'Learner',
+        role: UserRole.fromString(currentAfter.userMetadata?['role'] as String?),
       );
       return;
     }
-    _cachedUser = AppUser.fromJson(row, email: authUser.email ?? '');
+    _cachedUser = AppUser.fromJson(row, email: currentAfter.email ?? '');
   }
 
   @override

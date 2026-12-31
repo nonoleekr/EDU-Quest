@@ -20,6 +20,7 @@ import 'package:eduquest/views/game_night/game_night_hub_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
@@ -63,6 +64,8 @@ class _StandInSupabase {
   final List<http.Request> requests = [];
   bool profilesDown = false;
   Completer<void>? profileGate;
+  final Map<String, Completer<void>> profileGateById = {};
+  final Set<String> failProfileIds = {};
 
   final Map<String, Map<String, dynamic>> profilesById = {
     _studentAId: {
@@ -147,16 +150,16 @@ class _StandInSupabase {
             status = 204;
             return http.Response('', status, request: request);
           } else if (path == '/rest/v1/profiles') {
-            final gate = profileGate;
+            final idFilter = request.url.queryParameters['id'] ?? '';
+            final id = idFilter.replaceFirst('eq.', '');
+            final gate = profileGateById[id] ?? profileGate;
             if (gate != null && !gate.isCompleted) {
               await gate.future;
             }
-            if (profilesDown) {
+            if (profilesDown || failProfileIds.contains(id)) {
               status = 503;
               body = {'message': 'Network unavailable'};
             } else {
-              final idFilter = request.url.queryParameters['id'] ?? '';
-              final id = idFilter.replaceFirst('eq.', '');
               body = profilesById[id] ?? profilesById[_studentAId];
             }
           } else if (path == '/rest/v1/rpc/get_daily_quest') {
@@ -605,6 +608,124 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('slow profile load for Student A is discarded when session switches to Student B',
+        () async {
+      final server = _StandInSupabase();
+      final client = server.createClient();
+      await client.auth.signInWithPassword(
+        email: 'studenta@example.com',
+        password: 'password123',
+      );
+
+      final gateA = Completer<void>();
+      server.profileGateById[_studentAId] = gateA;
+
+      final repo = SupabaseAuthRepository(client);
+      final controller = AuthController(repo);
+      addTearDown(controller.dispose);
+
+      // Let restoreSession() reach the gated profile request for Student A.
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.isRestoringSession, isTrue);
+
+      // While A's profile is still delayed, sign out A and sign in B.
+      await client.auth.signOut();
+      await client.auth.signInWithPassword(
+        email: 'studentb@example.com',
+        password: 'password123',
+      );
+
+      // Release A's stale profile response -> must show Student B, NEVER A!
+      gateA.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(repo.currentUser?.id, _studentBId);
+      expect(controller.state.user?.id, _studentBId);
+      expect(controller.state.user?.displayName, 'Student B');
+      expect(controller.state.sessionRestoreError, isNull);
+    });
+
+    test('slow profile load for Student A is discarded when session signs out', () async {
+      final server = _StandInSupabase();
+      final client = server.createClient();
+      await client.auth.signInWithPassword(
+        email: 'studenta@example.com',
+        password: 'password123',
+      );
+
+      final gateA = Completer<void>();
+      server.profileGateById[_studentAId] = gateA;
+
+      final repo = SupabaseAuthRepository(client);
+      final controller = AuthController(repo);
+      addTearDown(controller.dispose);
+
+      await Future<void>.delayed(Duration.zero);
+      await client.auth.signOut();
+
+      // Release A's stale profile response -> must stay signed out!
+      gateA.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(repo.currentUser, isNull);
+      expect(controller.state.user, isNull);
+      expect(controller.state.sessionRestoreError, isNull);
+    });
+
+    test(
+        'failed slow profile request for Student A does not show an error screen after switching to Student B or signing out',
+        () async {
+      // Case 1: A's profile fails while switched to B.
+      final serverSwitch = _StandInSupabase();
+      final clientSwitch = serverSwitch.createClient();
+      await clientSwitch.auth.signInWithPassword(
+        email: 'studenta@example.com',
+        password: 'password123',
+      );
+      final gateSwitch = Completer<void>();
+      serverSwitch.profileGateById[_studentAId] = gateSwitch;
+      serverSwitch.failProfileIds.add(_studentAId);
+
+      final repoSwitch = SupabaseAuthRepository(clientSwitch);
+      final ctrlSwitch = AuthController(repoSwitch);
+      addTearDown(ctrlSwitch.dispose);
+
+      await Future<void>.delayed(Duration.zero);
+      await clientSwitch.auth.signOut();
+      await clientSwitch.auth.signInWithPassword(
+        email: 'studentb@example.com',
+        password: 'password123',
+      );
+      gateSwitch.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(ctrlSwitch.state.user?.id, _studentBId);
+      expect(ctrlSwitch.state.sessionRestoreError, isNull);
+
+      // Case 2: A's profile fails while signed out.
+      final serverOut = _StandInSupabase();
+      final clientOut = serverOut.createClient();
+      await clientOut.auth.signInWithPassword(
+        email: 'studenta@example.com',
+        password: 'password123',
+      );
+      final gateOut = Completer<void>();
+      serverOut.profileGateById[_studentAId] = gateOut;
+      serverOut.failProfileIds.add(_studentAId);
+
+      final repoOut = SupabaseAuthRepository(clientOut);
+      final ctrlOut = AuthController(repoOut);
+      addTearDown(ctrlOut.dispose);
+
+      await Future<void>.delayed(Duration.zero);
+      await clientOut.auth.signOut();
+      gateOut.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(ctrlOut.state.user, isNull);
+      expect(ctrlOut.state.sessionRestoreError, isNull);
+    });
   });
 
   group('Part 2: go_router history, missing-data redirect, sign-out guard & quiz leave guard', () {
@@ -828,6 +949,102 @@ void main() {
         await tester.pumpAndSettle();
         expect(router.routeInformationProvider.value.uri.path, '/teacher');
       }
+    });
+
+    testWidgets(
+        'extra-guarded route builders handle missing or wrong extra (browser Forward) by redirecting to home with no exception',
+        (tester) async {
+      const guardedPaths = [
+        '/game-night/room/:roomId',
+        '/teacher/quiz/questions',
+        '/teacher/quiz/edit',
+        '/teacher/quiz/results',
+        '/study-tome',
+      ];
+      const badExtras = <Object?>[null, 'wrong-extra-type', 42];
+
+      Future<void> verifyScenario({
+        required AppUser? user,
+        required String expectedHome,
+      }) async {
+        final authRepo = _CrossTabAuthRepository(user);
+        final container = ProviderContainer(
+          overrides: [
+            isSupabaseConfiguredProvider.overrideWithValue(false),
+            authRepositoryProvider.overrideWithValue(authRepo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        for (final path in guardedPaths) {
+          for (final extra in badExtras) {
+            final testRouter = GoRouter(
+              initialLocation: '/test-forward',
+              routes: [
+                GoRoute(
+                  path: '/test-forward',
+                  builder: (_, _) => buildExtraGuardedRoute(path, extra),
+                ),
+                GoRoute(
+                  path: '/auth',
+                  builder: (_, _) => const Scaffold(body: Text('HOME:/auth')),
+                ),
+                GoRoute(
+                  path: '/student',
+                  builder: (_, _) => const Scaffold(body: Text('HOME:/student')),
+                ),
+                GoRoute(
+                  path: '/teacher',
+                  builder: (_, _) => const Scaffold(body: Text('HOME:/teacher')),
+                ),
+              ],
+            );
+            addTearDown(testRouter.dispose);
+
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: MaterialApp.router(routerConfig: testRouter),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Route $path with extra=$extra threw an exception',
+            );
+            expect(
+              find.text('HOME:$expectedHome'),
+              findsOneWidget,
+              reason: 'Route $path with extra=$extra should land on $expectedHome',
+            );
+          }
+        }
+      }
+
+      await verifyScenario(
+        user: const AppUser(
+          id: _studentAId,
+          email: 'studenta@example.com',
+          displayName: 'Student A',
+          role: UserRole.student,
+        ),
+        expectedHome: '/student',
+      );
+      await verifyScenario(
+        user: const AppUser(
+          id: 'teacher-1',
+          email: 'teacher@example.com',
+          displayName: 'Teacher',
+          role: UserRole.teacher,
+        ),
+        expectedHome: '/teacher',
+      );
+      await verifyScenario(
+        user: null,
+        expectedHome: '/auth',
+      );
     });
   });
 }
