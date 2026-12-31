@@ -67,6 +67,7 @@ flutter:
 
   assets:
     - assets/data/questions.json
+    - assets/data/party_pack.json
 
   fonts:
     - family: Silkscreen

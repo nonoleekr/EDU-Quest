@@ -8,6 +8,7 @@ import '../views/ai/ai_study_forge_view.dart';
 import '../views/ai/study_guide_viewer_view.dart';
 import '../views/auth/auth_view.dart';
 import '../views/daily/daily_quest_view.dart';
+import '../views/game_night/game_night_hub_view.dart';
 import '../widgets/navigation_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -23,10 +24,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/auth',
     redirect: (context, state) {
       final onAuthPage = state.matchedLocation == '/auth';
-      final onPublicDaily = state.matchedLocation == '/daily';
+      final onPublicGameRoute =
+          state.matchedLocation == '/daily' || state.matchedLocation == '/game-night';
 
-      // Daily Quest is playable with zero signup (guest) or signed in.
-      if (onPublicDaily) return null;
+      // Daily Quest & Game Night are playable with zero signup (guest) or signed in.
+      if (onPublicGameRoute) return null;
 
       if (userId == null || role == null) {
         return onAuthPage ? null : '/auth';
@@ -47,6 +49,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/daily',
         builder: (context, state) => const DailyQuestView(),
+      ),
+      GoRoute(
+        path: '/game-night',
+        builder: (context, state) => const GameNightHubView(),
       ),
       GoRoute(
         path: '/teacher',

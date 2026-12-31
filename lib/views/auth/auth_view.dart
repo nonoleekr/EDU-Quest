@@ -379,6 +379,16 @@ class _CrestCard extends StatelessWidget {
               icon: const PixelSpriteIcon(PixelSprite.crown, size: 16),
               onPressed: () => context.push('/daily'),
             ),
+            const SizedBox(height: 8),
+            PixelButton(
+              key: const Key('auth_game_night_button'),
+              label: 'Host / Join Game Night',
+              variant: PixelButtonVariant.primary,
+              compact: true,
+              expand: true,
+              icon: const PixelSpriteIcon(PixelSprite.trophy, size: 16),
+              onPressed: () => context.push('/game-night'),
+            ),
           ],
         ),
       );
@@ -440,6 +450,20 @@ class _CrestCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '5-stage Wordle-style trivia gauntlet · Zero signup required',
+            style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+          ),
+          const SizedBox(height: 10),
+          PixelButton(
+            key: const Key('auth_game_night_button'),
+            label: 'Host / Join Game Night',
+            variant: PixelButtonVariant.primary,
+            expand: true,
+            icon: const PixelSpriteIcon(PixelSprite.trophy, size: 18),
+            onPressed: () => context.push('/game-night'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Live multiplayer friend trivia with PIN lobbies & AI Party Decks',
             style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
           ),
           if (!isCloud) ...[
