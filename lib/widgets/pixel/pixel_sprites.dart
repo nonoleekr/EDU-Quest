@@ -27,6 +27,9 @@ enum PixelSprite {
   cross,
   studentAvatar,
   teacherAvatar,
+  tome,
+  spark,
+  upload,
 }
 
 /// Renders crisp, zero-antialias 12x12 / 16x16 pixel-art sprites via
@@ -439,6 +442,51 @@ class PixelSpriteIcon extends StatelessWidget {
           'KRRWWWWWWWRK',
           'KRRRRRRRRRRK',
           '.KKKKKKKKKK.',
+          '............',
+        ];
+      case PixelSprite.tome:
+        return const [
+          '..KKKKKKKK..',
+          '.KNNNNNNNNK.',
+          '.KNBBBBBBBK.',
+          '.KNBWWWWBBK.',
+          '.KNBBGGBBBK.',
+          '.KNBGYYGBBK.',
+          '.KNBBGGBBBK.',
+          '.KNBBBBBBBK.',
+          '.KNNNNNNNNK.',
+          '.KPPPPPPPPK.',
+          '..KKKKKKKK..',
+          '............',
+        ];
+      case PixelSprite.spark:
+        return const [
+          '.....KK.....',
+          '....KGGK....',
+          '....KYYK....',
+          '...KGWWGK...',
+          '.KKGWWWWGKK.',
+          'KGGWWWWWWGGK',
+          '.KKGWWWWGKK.',
+          '...KGWWGK...',
+          '....KYYK....',
+          '....KGGK....',
+          '.....KK.....',
+          '............',
+        ];
+      case PixelSprite.upload:
+        return const [
+          '.....KK.....',
+          '....KBBK....',
+          '...KBBBBK...',
+          '..KBBWWBBK..',
+          '.KBBBBBBBBK.',
+          '....KBBK....',
+          '....KBBK....',
+          '.KK.KBBK.KK.',
+          '.KPKKKKKKPK.',
+          '.KPPPPPPPPK.',
+          '..KKKKKKKK..',
           '............',
         ];
     }

@@ -14,6 +14,7 @@ import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
 import '../../widgets/pixel/pixel_sprites.dart';
 import '../../widgets/pixel/pixel_text_field.dart';
+import '../ai/ai_study_forge_view.dart';
 import 'publish_quiz.dart';
 import 'question_import_dialog.dart';
 
@@ -81,6 +82,21 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
       appBar: AppBar(
         title: Text('Questions · ${widget.quiz.title}'),
         actions: [
+          IconButton(
+            key: const Key('question_manager_ai_forge_button'),
+            tooltip: 'AI Study Forge',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const PixelSpriteIcon(PixelSprite.spark, size: 22),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AiStudyForgeView(initialQuizId: widget.quiz.id),
+                ),
+              );
+              ref.invalidate(quizQuestionsProvider(widget.quiz.id));
+              ref.invalidate(teacherQuizzesProvider);
+            },
+          ),
           PopupMenuButton<VoidCallback>(
             tooltip: 'Import or export questions',
             icon: const Icon(Icons.import_export),

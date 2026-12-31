@@ -12,6 +12,7 @@ import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
 import '../../widgets/pixel/pixel_sprites.dart';
+import '../ai/ai_study_forge_view.dart';
 import 'publish_quiz.dart';
 import 'question_manager_view.dart';
 import 'quiz_analytics_view.dart';
@@ -38,11 +39,26 @@ class TeacherQuizzesView extends ConsumerWidget {
           ),
         ),
         data: (quizzes) {
+          Future<void> openForge() async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AiStudyForgeView()),
+            );
+            ref.invalidate(teacherQuizzesProvider);
+          }
+
           if (quizzes.isEmpty) {
             return PixelStateBanner(
               icon: const PixelSpriteIcon(PixelSprite.scroll, size: 52),
               title: 'No Quests Forged Yet',
-              message: 'Create your first quiz and share its join code with students.',
+              message:
+                  'Create your first quiz manually or forge one from your notes with AI Study Forge.',
+              action: PixelButton(
+                key: const Key('teacher_ai_forge_button'),
+                label: 'AI Study Forge',
+                variant: PixelButtonVariant.gold,
+                icon: const PixelSpriteIcon(PixelSprite.spark, size: 18),
+                onPressed: openForge,
+              ),
             );
           }
 
@@ -61,15 +77,58 @@ class TeacherQuizzesView extends ConsumerWidget {
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 72),
-                    child: Wrap(
-                      spacing: gutter,
-                      runSpacing: gutter,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final quiz in quizzes)
-                          SizedBox(
-                            width: cols == 1 ? constraints.maxWidth : cardWidth,
-                            child: _TeacherQuizCard(quiz: quiz),
+                        PixelPanel(
+                          color: tokens.surfaceAlt,
+                          padding: const EdgeInsets.all(14),
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const PixelSpriteIcon(PixelSprite.spark, size: 22),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Turn lecture notes, PDFs, or NotebookLM into quizzes & Study Tomes.',
+                                      style: PixelTheme.bodyStyle(
+                                        13,
+                                        color: tokens.ink,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              PixelButton(
+                                key: const Key('teacher_ai_forge_button'),
+                                label: 'AI Study Forge',
+                                compact: true,
+                                variant: PixelButtonVariant.gold,
+                                icon: const PixelSpriteIcon(PixelSprite.tome, size: 16),
+                                onPressed: openForge,
+                              ),
+                            ],
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: gutter,
+                          runSpacing: gutter,
+                          children: [
+                            for (final quiz in quizzes)
+                              SizedBox(
+                                width: cols == 1 ? constraints.maxWidth : cardWidth,
+                                child: _TeacherQuizCard(quiz: quiz),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   );
