@@ -54,10 +54,12 @@ class _PixelOptionTileState extends State<PixelOptionTile> {
 
     return FocusableActionDetector(
       enabled: _canActivate,
+      mouseCursor: _canActivate ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onShowFocusHighlight: (v) => setState(() => _focused = v),
       onShowHoverHighlight: (v) => setState(() => _hovered = v),
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
       actions: <Type, Action<Intent>>{
@@ -67,62 +69,71 @@ class _PixelOptionTileState extends State<PixelOptionTile> {
             return null;
           },
         ),
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+          onInvoke: (_) {
+            if (_canActivate) widget.onTap!();
+            return null;
+          },
+        ),
       },
-      child: Semantics(
-        button: true,
-        enabled: _canActivate,
-        selected: widget.selected,
-        label: 'Option ${widget.letter}: ${widget.text}',
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: _focused ? tokens.gold : Colors.transparent,
-              width: 3,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _canActivate ? widget.onTap : null,
+        child: Semantics(
+          button: true,
+          enabled: _canActivate,
+          selected: widget.selected,
+          label: 'Option ${widget.letter}: ${widget.text}',
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: _focused ? tokens.gold : Colors.transparent,
+                width: 3,
+              ),
             ),
-          ),
-          child: PixelPanel(
-            onTap: _canActivate ? widget.onTap : null,
-            color: effectiveBg,
-            borderColor: border,
-            shadowOffset: widget.selected ? const Offset(2, 2) : const Offset(4, 4),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 32),
-              child: Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: widget.selected ? tokens.primary : tokens.surfaceAlt,
-                      border: Border.all(color: tokens.border, width: 2),
-                    ),
-                    child: Text(
-                      widget.letter,
-                      style: PixelTheme.displayStyle(
-                        12,
-                        color: widget.selected ? tokens.onPrimary : tokens.ink,
+            child: PixelPanel(
+              color: effectiveBg,
+              borderColor: border,
+              shadowOffset: widget.selected ? const Offset(2, 2) : const Offset(4, 4),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 32),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: widget.selected ? tokens.primary : tokens.surfaceAlt,
+                        border: Border.all(color: tokens.border, width: 2),
+                      ),
+                      child: Text(
+                        widget.letter,
+                        style: PixelTheme.displayStyle(
+                          12,
+                          color: widget.selected ? tokens.onPrimary : tokens.ink,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.text,
-                      style: PixelTheme.bodyStyle(
-                        15,
-                        color: tokens.ink,
-                        weight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        widget.text,
+                        style: PixelTheme.bodyStyle(
+                          15,
+                          color: tokens.ink,
+                          weight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                  if (widget.trailing != null) ...[
-                    const SizedBox(width: 8),
-                    widget.trailing!,
+                    if (widget.trailing != null) ...[
+                      const SizedBox(width: 8),
+                      widget.trailing!,
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
