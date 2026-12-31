@@ -180,6 +180,78 @@ void main() {
       // Legacy unowned key stays untouched on disk.
       expect(store.read('daily_quest_state_v1'), isNotNull);
     });
+
+    testWidgets(
+        'cloud progress is not restored into a mismatched local fallback quest, stays intact on disk, and offers Retry',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.utc(2026, 12, 31, 6, 0, 0);
+      final dailyStore = FakeDemoStore();
+      final questionRepo = FakeQuestionRepository()..seedWith(_dailyBank());
+      final dailyRepo = DailyQuestRepository(
+        questionRepository: questionRepo,
+        store: dailyStore,
+      );
+
+      // Save an in-progress CLOUD quest for today with cloud question IDs.
+      await dailyRepo.saveInProgress(
+        DailyQuestProgress(
+          questDate: '2026-12-31',
+          questNumber: 31,
+          isCloud: true,
+          questionIds: const ['cloud-q1', 'cloud-q2', 'cloud-q3', 'cloud-q4', 'cloud-q5'],
+          currentStageIndex: 2,
+          stageStartedAt: now.subtract(const Duration(seconds: 4)),
+          stageLocked: false,
+          selectedAnswers: const [1, 2, null, null, null],
+          perQuestionMs: const [3000, 4000, 0, 0, 0],
+          liveTiles: const [DailyTile.fastCorrect, DailyTile.correct, null, null, null],
+          runningScore: 2600,
+        ),
+        scopeId: UserScope.guestScopeId,
+      );
+
+      // Now DailyQuestView loads the LOCAL fallback quest for 2026-12-31.
+      final container = ProviderContainer(
+        overrides: [
+          isSupabaseConfiguredProvider.overrideWithValue(false),
+          questionRepositoryProvider.overrideWithValue(questionRepo),
+          authRepositoryProvider.overrideWithValue(LocalAuthRepository()),
+          dailyQuestStoreProvider.overrideWithValue(dailyStore),
+          dailyQuestNowProvider.overrideWithValue(() => now),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: PixelTheme.light(),
+            home: const DailyQuestView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Must NOT restore cloud answers into local questions, and must offer Retry.
+      expect(find.byKey(const Key('daily_progress_mismatch_banner')), findsOneWidget);
+      expect(find.byKey(const Key('daily_mismatch_retry_button')), findsOneWidget);
+      expect(find.byKey(const Key('daily_start_panel')), findsNothing);
+      expect(find.textContaining('Stage 3/5'), findsNothing);
+
+      // Saved cloud progress record must remain untouched on disk!
+      final preserved = dailyRepo.getInProgress('2026-12-31', scopeId: UserScope.guestScopeId);
+      expect(preserved, isNotNull);
+      expect(preserved!.isCloud, isTrue);
+      expect(preserved.questionIds, const ['cloud-q1', 'cloud-q2', 'cloud-q3', 'cloud-q4', 'cloud-q5']);
+      expect(preserved.currentStageIndex, 2);
+      expect(preserved.runningScore, 2600);
+    });
   });
 
   group('PR C Fix 7: Progress is strictly isolated per user on a shared device', () {
@@ -396,5 +468,125 @@ void main() {
       expect(attemptRepo.getAllForUser('cloud-uuid-999'), hasLength(1));
       expect(dailyRepo.getSavedResult('2026-12-31', scopeId: 'cloud-uuid-999'), isNotNull);
     });
+
+    test('signed-in cloud user sees XP and streak from AppUser, not local storage', () async {
+      final profileRepo = FakeProfileRepository();
+      // Plant conflicting local stats under the same cloud user ID and guest scope.
+      await profileRepo.saveForUser(
+        'cloud-user-42',
+        UserProfile(name: 'Stale Local Name', xp: 15, streak: 1, highScorePercent: 20),
+      );
+      await profileRepo.saveForUser(
+        UserScope.guestScopeId,
+        UserProfile(name: 'Guest Player', xp: 90, streak: 2, highScorePercent: 60),
+      );
+
+      final cloudAuth = _FakeCloudAuthRepository(
+        initialUser: AppUser(
+          id: 'cloud-user-42',
+          email: 'alice@school.edu',
+          displayName: 'Alice Cloud',
+          role: UserRole.student,
+          xp: 450,
+          streak: 7,
+          highScorePercent: 95,
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          isSupabaseConfiguredProvider.overrideWithValue(true),
+          profileRepositoryProvider.overrideWithValue(profileRepo),
+          authRepositoryProvider.overrideWithValue(cloudAuth),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Cloud profile must reflect server AppUser stats, NOT stale local storage (15 XP / 1 streak).
+      final cloudProfile = container.read(profileProvider);
+      expect(cloudProfile.name, 'Alice Cloud');
+      expect(cloudProfile.xp, 450);
+      expect(cloudProfile.streak, 7);
+      expect(cloudProfile.highScorePercent, 95);
+
+      // When server refreshes Alice's stats, profileProvider updates reactively
+      // to server AppUser stats rather than the client-passed local numbers.
+      cloudAuth.serverUser = cloudAuth.serverUser.copyWith(xp: 520, streak: 8);
+      await container.read(authProvider.notifier).syncStats(
+            xp: 999,
+            streak: 99,
+            highScorePercent: 100,
+          );
+      final refreshed = container.read(profileProvider);
+      expect(refreshed.xp, 520);
+      expect(refreshed.streak, 8);
+
+      // Signing out to guest switches back to guest local stats (not Alice's server stats).
+      await container.read(authProvider.notifier).signOut();
+      final guestProfile = container.read(profileProvider);
+      expect(guestProfile.xp, 90);
+      expect(guestProfile.streak, 2);
+    });
   });
+}
+
+class _FakeCloudAuthRepository implements AuthRepository {
+  _FakeCloudAuthRepository({required AppUser initialUser}) : serverUser = initialUser;
+
+  AppUser serverUser;
+  bool _signedIn = true;
+
+  @override
+  AppUser? get currentUser => _signedIn ? serverUser : null;
+
+  @override
+  Stream<AppUser?> authStateChanges() => const Stream.empty();
+
+  @override
+  Future<AppUser> signIn({required String email, required String password}) async {
+    _signedIn = true;
+    return serverUser;
+  }
+
+  @override
+  Future<AppUser> signUp({
+    required String email,
+    required String password,
+    required String displayName,
+    required UserRole role,
+  }) async {
+    _signedIn = true;
+    return serverUser;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _signedIn = false;
+  }
+
+  @override
+  Future<AppUser> continueAsGuestStudent() async {
+    _signedIn = false;
+    return const AppUser(
+      id: 'guest',
+      email: 'guest@local.eduquest',
+      displayName: 'Player',
+      role: UserRole.student,
+      isGuest: true,
+    );
+  }
+
+  @override
+  Future<AppUser?> updateProfileStats({
+    required int xp,
+    required int streak,
+    DateTime? lastActiveDate,
+    required double highScorePercent,
+  }) async {
+    // Cloud mode returns server-authoritative AppUser stats, ignoring client values.
+    return _signedIn ? serverUser : null;
+  }
+
+  @override
+  List<AppUser> getAllUsersSync() => _signedIn ? [serverUser] : const [];
 }

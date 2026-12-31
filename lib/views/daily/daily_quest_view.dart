@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,8 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
   DailyQuest? _quest;
   DailyQuestResult? _result;
   bool _awaitingStart = false;
+  bool _progressMismatch = false;
+  bool? _savedProgressWasCloud;
   int _stageIndex = 0;
   DateTime? _stageStartedAt;
   final List<int?> _selectedAnswers = [];
@@ -78,13 +81,22 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     _untilNextQuest = DailyQuestService.timeUntilNextQuestMyt(now);
   }
 
+  bool _questionIdsMatch(List<String> savedIds, DailyQuest quest) {
+    if (savedIds.length != quest.questions.length) return false;
+    for (var i = 0; i < savedIds.length; i++) {
+      if (savedIds[i] != quest.questions[i].question.id) return false;
+    }
+    return true;
+  }
+
   void _persistCurrentProgress() {
     final quest = _quest;
-    if (quest == null || _result != null || _awaitingStart) return;
+    if (quest == null || _result != null || _awaitingStart || _progressMismatch) return;
     final progress = DailyQuestProgress(
       questDate: quest.questDate,
       questNumber: quest.questNumber,
       isCloud: quest.isCloud,
+      questionIds: [for (final dq in quest.questions) dq.question.id],
       currentStageIndex: _stageIndex,
       stageStartedAt: _stageStartedAt ?? _nowUtc(),
       stageLocked: _stageLocked,
@@ -106,7 +118,8 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     DailyQuestProgress? savedProgress,
     String scopeId,
   ) {
-    final sessionKey = '$scopeId::${quest.questDate}';
+    final qSignature = quest.questions.map((dq) => dq.question.id).join(',');
+    final sessionKey = '$scopeId::${quest.questDate}::${quest.isCloud}::$qSignature';
     if (_initializedSessionKey == sessionKey) return;
     _initializedSessionKey = sessionKey;
     _questionTimer?.cancel();
@@ -114,6 +127,8 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     _quest = quest;
     _result = existing;
     _submitError = null;
+    _progressMismatch = false;
+    _savedProgressWasCloud = null;
 
     if (existing != null || quest.questions.isEmpty) {
       _awaitingStart = false;
@@ -135,6 +150,19 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     }
 
     if (savedProgress != null && savedProgress.questDate == quest.questDate) {
+      final matchesQuest = savedProgress.isCloud == quest.isCloud &&
+          _questionIdsMatch(savedProgress.questionIds, quest);
+      if (!matchesQuest) {
+        // Never overwrite saved progress when cloud/local question sets differ.
+        _progressMismatch = true;
+        _savedProgressWasCloud = savedProgress.isCloud;
+        _awaitingStart = false;
+        _stageIndex = 0;
+        _stageStartedAt = null;
+        _stageLocked = false;
+        return;
+      }
+
       final total = quest.questions.length;
       _awaitingStart = false;
       _selectedAnswers
@@ -244,8 +272,11 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       }
       final startedAt = _stageStartedAt;
       final nextElapsed = startedAt != null
-          ? _nowUtc().difference(startedAt).inMilliseconds.clamp(_elapsedQuestionMs + 250, limitMs)
-          : _elapsedQuestionMs + 250;
+          ? math.min(
+              limitMs,
+              math.max(_elapsedQuestionMs, _nowUtc().difference(startedAt).inMilliseconds),
+            )
+          : math.min(limitMs, _elapsedQuestionMs + 250);
       if (nextElapsed >= limitMs) {
         timer.cancel();
         setState(() {
@@ -364,8 +395,11 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
   }
 
   Future<void> _leaveDaily() async {
-    final inProgressActive =
-        _quest != null && !_awaitingStart && _result == null && _quest!.questions.isNotEmpty;
+    final inProgressActive = _quest != null &&
+        !_awaitingStart &&
+        !_progressMismatch &&
+        _result == null &&
+        _quest!.questions.isNotEmpty;
     if (inProgressActive) {
       _persistCurrentProgress();
       final leave = await showDialog<bool>(
@@ -457,7 +491,14 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
         ),
         data: (bundle) {
           final scopeId = ref.watch(dailyQuestScopeIdProvider);
-          _initQuestSession(bundle.quest, bundle.existingResult, bundle.inProgress, scopeId);
+          final repo = ref.read(dailyQuestRepositoryProvider);
+          final freshExisting =
+              repo.getSavedResult(bundle.quest.questDate, scopeId: scopeId) ??
+                  bundle.existingResult;
+          final freshProgress = freshExisting != null
+              ? null
+              : repo.getInProgress(bundle.quest.questDate, scopeId: scopeId);
+          _initQuestSession(bundle.quest, freshExisting, freshProgress, scopeId);
           final quest = _quest!;
 
           if (quest.questions.isEmpty) {
@@ -485,6 +526,42 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           final result = _result;
           if (result != null) {
             return _buildCompletedView(tokens, quest, result, discordCtx.isEmbedded);
+          }
+
+          if (_progressMismatch) {
+            final sourceLabel = _savedProgressWasCloud == true ? 'online' : 'offline';
+            return PixelStateBanner(
+              key: const Key('daily_progress_mismatch_banner'),
+              icon: const PixelSpriteIcon(PixelSprite.hourglass, size: 44),
+              title: 'Could Not Resume Daily Quest',
+              message:
+                  'Your saved progress belongs to a different $sourceLabel Daily Quest set. Your progress has been kept safe — reconnect and tap Retry to resume.',
+              action: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  PixelButton(
+                    key: const Key('daily_mismatch_retry_button'),
+                    label: 'Retry',
+                    variant: PixelButtonVariant.gold,
+                    onPressed: () {
+                      setState(() {
+                        _initializedSessionKey = null;
+                        _progressMismatch = false;
+                        _savedProgressWasCloud = null;
+                      });
+                      ref.invalidate(todayDailyQuestProvider);
+                    },
+                  ),
+                  PixelButton(
+                    label: 'Back',
+                    variant: PixelButtonVariant.outline,
+                    onPressed: _leaveDaily,
+                  ),
+                ],
+              ),
+            );
           }
 
           if (_awaitingStart) {

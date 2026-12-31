@@ -208,6 +208,7 @@ class DailyQuestProgress {
     required this.questDate,
     required this.questNumber,
     required this.isCloud,
+    this.questionIds = const [],
     required this.currentStageIndex,
     required this.stageStartedAt,
     required this.stageLocked,
@@ -221,6 +222,7 @@ class DailyQuestProgress {
   final String questDate;
   final int questNumber;
   final bool isCloud;
+  final List<String> questionIds;
   final int currentStageIndex;
   final DateTime stageStartedAt;
   final bool stageLocked;
@@ -236,6 +238,7 @@ class DailyQuestProgress {
         'quest_date': questDate,
         'quest_number': questNumber,
         'is_cloud': isCloud,
+        'question_ids': questionIds,
         'current_stage_index': currentStageIndex,
         'stage_started_at': stageStartedAt.toUtc().toIso8601String(),
         'stage_locked': stageLocked,
@@ -247,6 +250,7 @@ class DailyQuestProgress {
       };
 
   factory DailyQuestProgress.fromJson(Map<String, dynamic> json) {
+    final rawQuestionIds = (json['question_ids'] as List?) ?? const [];
     final rawAnswers = (json['selected_answers'] as List?) ?? const [];
     final rawMs = (json['per_question_ms'] as List?) ?? const [];
     final rawTiles = (json['live_tiles'] as List?) ?? const [];
@@ -254,6 +258,7 @@ class DailyQuestProgress {
       questDate: (json['quest_date'] as String?) ?? '',
       questNumber: (json['quest_number'] as num?)?.toInt() ?? 1,
       isCloud: (json['is_cloud'] as bool?) ?? false,
+      questionIds: [for (final item in rawQuestionIds) item.toString()],
       currentStageIndex: (json['current_stage_index'] as num?)?.toInt() ?? 0,
       stageStartedAt: json['stage_started_at'] != null
           ? DateTime.tryParse(json['stage_started_at'] as String)?.toUtc() ??
