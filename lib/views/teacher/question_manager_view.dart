@@ -342,7 +342,7 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
       ),
     );
     final explCtrl = TextEditingController(text: existing?.explanation ?? '');
-    int correctIdx = existing?.correctIndex ?? 0;
+    int? correctIdx = existing?.correctIndex;
     String? validationError;
     final isNarrow = MediaQuery.sizeOf(context).width < 600;
 
@@ -353,6 +353,8 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
           setEditorState(() => validationError = null);
         }
       }
+      final isAnswerError =
+          validationError == 'Please select a valid correct answer.';
 
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -374,7 +376,7 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
             groupValue: correctIdx,
             onChanged: (v) {
               clearValidation();
-              setEditorState(() => correctIdx = v ?? 0);
+              setEditorState(() => correctIdx = v);
             },
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -399,16 +401,30 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
               ],
             ),
           ),
+          if (isAnswerError) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                validationError!,
+                key: const Key('question_answer_error'),
+                style: PixelTheme.bodyStyle(12, color: tokens.danger, weight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           PixelTextField(
             controller: explCtrl,
             maxLines: 2,
             labelText: 'Explanation (shown after submission)',
           ),
-          if (validationError != null) ...[
+          if (validationError != null && !isAnswerError) ...[
             const SizedBox(height: 8),
-            Text(
-              validationError!,
-              style: PixelTheme.bodyStyle(12, color: tokens.danger, weight: FontWeight.w600),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                validationError!,
+                style: PixelTheme.bodyStyle(12, color: tokens.danger, weight: FontWeight.w600),
+              ),
             ),
           ],
         ],
@@ -420,7 +436,7 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
       final error = QuizAuthoringService.validateQuestionDraft(
         text: textCtrl.text,
         options: options,
-        correctIndex: correctIdx,
+        correctIndex: correctIdx ?? -1,
         existing: existingList,
         ignoreQuestionId: existing?.id,
       );
@@ -434,7 +450,7 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
         category: widget.quiz.category,
         text: textCtrl.text.trim(),
         options: options,
-        correctIndex: correctIdx,
+        correctIndex: correctIdx!,
         explanation: explCtrl.text.trim(),
         orderIndex: existing?.orderIndex ?? existingList.length,
       );
