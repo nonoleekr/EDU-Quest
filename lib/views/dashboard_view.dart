@@ -18,6 +18,7 @@ import '../widgets/pixel/pixel_sprites.dart';
 import '../widgets/pixel/pixel_text_field.dart';
 import 'ai/ai_study_forge_view.dart';
 import 'daily/daily_quest_view.dart';
+import 'game_night/game_night_hub_view.dart';
 
 /// --- VIEW 1: STUDENT RPG QUEST BOARD ---
 /// Above-the-fold layout placing Hero XP + Start Quiz side-by-side with
@@ -99,6 +100,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const DailyQuestView(),
+      ),
+    );
+  }
+
+  void _openGameNight() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const GameNightHubView(),
       ),
     );
   }
@@ -199,9 +208,17 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       onPressed: _openDailyQuest,
                     ),
                     PixelButton(
+                      key: const Key('student_game_night_button'),
+                      label: 'Game Night',
+                      variant: PixelButtonVariant.secondary,
+                      icon: const PixelSpriteIcon(PixelSprite.trophy, size: 18),
+                      expand: !isWide,
+                      onPressed: _openGameNight,
+                    ),
+                    PixelButton(
                       key: const Key('student_ai_forge_button'),
                       label: 'AI Study Forge',
-                      variant: PixelButtonVariant.secondary,
+                      variant: PixelButtonVariant.outline,
                       icon: const PixelSpriteIcon(PixelSprite.spark, size: 18),
                       expand: !isWide,
                       onPressed: _openAiStudyForge,
