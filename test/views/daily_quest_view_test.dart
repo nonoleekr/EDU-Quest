@@ -96,13 +96,14 @@ void main() {
     expect(find.byKey(const Key('daily_quest_title')), findsOneWidget);
     expect(find.text('Daily Quest #31'), findsOneWidget);
 
-    // Complete all 5 escalating stages (including Boss 2x on stage 5).
+    // Complete all 5 escalating stages (including Boss 2x on stage 5), finding
+    // the correct answer by text since options are deterministically shuffled.
     for (var stage = 0; stage < 5; stage++) {
       if (stage == 4) {
         expect(find.textContaining('Boss 2x'), findsOneWidget);
       }
-      await tester.ensureVisible(find.byKey(const Key('daily_option_0')));
-      await tester.tap(find.byKey(const Key('daily_option_0')));
+      await tester.ensureVisible(find.text('Right Answer'));
+      await tester.tap(find.text('Right Answer'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('daily_next_button')));

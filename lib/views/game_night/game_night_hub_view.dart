@@ -13,6 +13,7 @@ import '../../providers/daily_quest_providers.dart';
 import '../../providers/live_room_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../services/ai/ai_provider_adapter.dart';
+import '../../services/option_shuffle_service.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
 import '../../widgets/pixel/pixel_badge.dart';
@@ -190,6 +191,19 @@ class _GameNightHubViewState extends ConsumerState<GameNightHubView> {
         sourceType = LiveSourceType.aiParty;
       }
 
+      final roomSeed = DateTime.now().microsecondsSinceEpoch.toString();
+      final shuffledQuestions = [
+        for (var i = 0; i < questions.length; i++)
+          OptionShuffleService.shuffleQuestionCopy(
+            questions[i],
+            seed: OptionShuffleService.seedFromStrings([
+              roomSeed,
+              questions[i].id,
+              '$i',
+            ]),
+          ),
+      ];
+
       final discordCtx = ref.read(discordActivityContextProvider);
       final room = await ref.read(liveRoomRepositoryProvider).createRoom(
             hostUserId: identity.userId,
@@ -197,7 +211,7 @@ class _GameNightHubViewState extends ConsumerState<GameNightHubView> {
             hostAvatarId: _selectedAvatar,
             title: title,
             sourceType: sourceType,
-            questions: questions,
+            questions: shuffledQuestions,
             timeLimitSec: _timeLimitSec,
             bossFinal2x: _bossFinal2x,
             discordInstanceId: discordCtx.isEmbedded ? discordCtx.instanceId : null,
