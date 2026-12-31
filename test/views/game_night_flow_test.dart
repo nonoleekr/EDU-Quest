@@ -96,9 +96,12 @@ void main() {
     await tester.tap(find.byKey(const Key('live_start_button')));
     await tester.pumpAndSettle();
 
-    // Round 1 -> Answer -> Reveal -> Standings
-    await tester.ensureVisible(find.byKey(const Key('live_option_0')));
-    await tester.tap(find.byKey(const Key('live_option_0')));
+    // Round 1 -> Answer -> Reveal -> Standings (find option by text since options are shuffled)
+    final round1Answer = find.text('FromSoftware').evaluate().isNotEmpty
+        ? find.text('FromSoftware')
+        : find.text('Teh Tarik');
+    await tester.ensureVisible(round1Answer);
+    await tester.tap(round1Answer);
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('live_reveal_button')));
@@ -116,8 +119,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('FINAL BOSS · 2X PTS'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('live_option_1')));
-    await tester.tap(find.byKey(const Key('live_option_1')));
+    final round2Answer = find.text('Teh Tarik').evaluate().isNotEmpty
+        ? find.text('Teh Tarik')
+        : find.text('FromSoftware');
+    await tester.ensureVisible(round2Answer);
+    await tester.tap(round2Answer);
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('live_reveal_button')));

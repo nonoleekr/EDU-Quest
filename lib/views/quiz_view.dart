@@ -16,12 +16,14 @@ import '../providers/quiz_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/selected_category_provider.dart';
 import '../services/chiptune_sfx_service.dart';
+import '../services/option_shuffle_service.dart';
 import '../services/quiz_session_service.dart';
 import '../services/scoring_service.dart';
 import '../theme/pixel_theme.dart';
 import '../utils/format.dart';
 import '../widgets/pixel/pixel_badge.dart';
 import '../widgets/pixel/pixel_button.dart';
+import '../widgets/pixel/pixel_option_tile.dart';
 import '../widgets/pixel/pixel_panel.dart';
 import '../widgets/pixel/pixel_progress_bar.dart';
 import '../widgets/pixel/pixel_responsive.dart';
@@ -44,6 +46,7 @@ class QuizView extends ConsumerStatefulWidget {
 class _QuizViewState extends ConsumerState<QuizView> {
   StudentQuizBundle? _assignedBundle;
   List<Question> _questions = const [];
+  List<List<int>> _optionOrders = const [];
   List<int?> _selectedIndexes = const [];
   int _currentQuestionIndex = 0;
   bool _isAnswered = false;
@@ -84,16 +87,50 @@ class _QuizViewState extends ConsumerState<QuizView> {
     });
   }
 
+  List<List<int>> _buildOptionOrders(List<Question> questions, String attemptSeed) {
+    return [
+      for (var i = 0; i < questions.length; i++)
+        OptionShuffleService.buildDisplayOrder(
+          questions[i].options,
+          seed: OptionShuffleService.seedFromStrings([
+            attemptSeed,
+            questions[i].id,
+            '$i',
+          ]),
+        ),
+    ];
+  }
+
+  List<int> _orderForQuestion(int index) {
+    if (index >= 0 && index < _optionOrders.length) {
+      return _optionOrders[index];
+    }
+    final count = (index >= 0 && index < _questions.length)
+        ? _questions[index].options.length
+        : 0;
+    return [for (var i = 0; i < count; i++) i];
+  }
+
+  String? _displayLetterFor(int questionIndex, int? originalOptionIndex) {
+    if (originalOptionIndex == null) return null;
+    final order = _orderForQuestion(questionIndex);
+    final displayIdx = order.indexOf(originalOptionIndex);
+    if (displayIdx < 0) return null;
+    return String.fromCharCode(65 + displayIdx);
+  }
+
   void _startNewSession() {
     final assigned = ref.read(activeStudentQuizProvider);
     _timer?.cancel();
+    final attemptSeed = const Uuid().v4();
 
     if (assigned != null) {
       setState(() {
         _assignedBundle = assigned;
-        _submissionId = const Uuid().v4();
+        _submissionId = attemptSeed;
         _sessionCategory = assigned.quiz.category;
         _questions = assigned.questions;
+        _optionOrders = _buildOptionOrders(assigned.questions, attemptSeed);
         _selectedIndexes = List<int?>.filled(assigned.questions.length, null);
         _currentQuestionIndex = 0;
         _isAnswered = false;
@@ -115,6 +152,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
           _assignedBundle = null;
           _sessionCategory = customPractice.title;
           _questions = customPractice.questions;
+          _optionOrders = _buildOptionOrders(customPractice.questions, attemptSeed);
           _selectedIndexes = List<int?>.filled(customPractice.questions.length, null);
           _currentQuestionIndex = 0;
           _isAnswered = false;
@@ -147,6 +185,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _assignedBundle = null;
         _sessionCategory = category ?? 'Mixed';
         _questions = session;
+        _optionOrders = _buildOptionOrders(session, attemptSeed);
         _selectedIndexes = List<int?>.filled(session.length, null);
         _currentQuestionIndex = 0;
         _isAnswered = false;
@@ -695,19 +734,45 @@ class _QuizViewState extends ConsumerState<QuizView> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            'Your answer: ${selected == null ? 'Skipped' : q.options[selected]}',
-            style: PixelTheme.bodyStyle(
-              13,
-              color: isCorrect ? tokens.success : tokens.danger,
-              weight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              if (selected != null && _displayLetterFor(index, selected) != null) ...[
+                _ReviewLetterTag(
+                  letter: _displayLetterFor(index, selected)!,
+                  color: isCorrect ? tokens.success : tokens.danger,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  'Your answer: ${selected == null ? 'Skipped' : q.options[selected]}',
+                  style: PixelTheme.bodyStyle(
+                    13,
+                    color: isCorrect ? tokens.success : tokens.danger,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (!isCorrect) ...[
             const SizedBox(height: 4),
-            Text(
-              'Correct answer: $correctText',
-              style: PixelTheme.bodyStyle(13, color: tokens.success, weight: FontWeight.w600),
+            Row(
+              children: [
+                if (_displayLetterFor(index, review.correctIndex) != null) ...[
+                  _ReviewLetterTag(
+                    letter: _displayLetterFor(index, review.correctIndex)!,
+                    color: tokens.success,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    'Correct answer: $correctText',
+                    style: PixelTheme.bodyStyle(13, color: tokens.success, weight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ],
           if (review.explanation.isNotEmpty) ...[
@@ -722,15 +787,25 @@ class _QuizViewState extends ConsumerState<QuizView> {
   Widget _buildQuestionView() {
     final tokens = context.pixel;
     final currentQuestion = _questions[_currentQuestionIndex];
+    final order = _orderForQuestion(_currentQuestionIndex);
     final selected = _selectedIndexes[_currentQuestionIndex];
+    final optionsEnabled = _isAssignedQuiz || !_isAnswered;
     final lowOnTime = _secondsRemaining <= 20;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final headerText = _assignedBundle != null
         ? '${_assignedBundle!.quiz.title} · by ${_assignedBundle!.quiz.teacherName}'
         : 'Solo Practice · $_sessionCategory';
 
-    return Center(
-      child: ConstrainedBox(
+    return OptionKeyboardShortcuts(
+      enabled: optionsEnabled && !_awaitingBriefingStart && !_quizFinished && !_submitting,
+      optionCount: order.length,
+      onSelectDisplayIndex: (displayIdx) {
+        if (displayIdx >= 0 && displayIdx < order.length) {
+          _handleOptionTap(order[displayIdx]);
+        }
+      },
+      child: Center(
+        child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -833,25 +908,26 @@ class _QuizViewState extends ConsumerState<QuizView> {
               const SizedBox(height: 10),
               Expanded(
                 child: ListView.builder(
-                  itemCount: currentQuestion.options.length,
-                  itemBuilder: (context, idx) {
-                    final optionText = currentQuestion.options[idx];
-                    final letter = String.fromCharCode(65 + idx);
+                  itemCount: order.length,
+                  itemBuilder: (context, displayIdx) {
+                    final origIdx = order[displayIdx];
+                    final optionText = currentQuestion.options[origIdx];
+                    final letter = String.fromCharCode(65 + displayIdx);
                     var borderColor = tokens.border;
                     var bgColor = tokens.surface;
                     Widget? trailing;
 
                     if (_isAssignedQuiz) {
-                      if (selected == idx) {
+                      if (selected == origIdx) {
                         borderColor = tokens.primary;
                         bgColor = tokens.primary.withValues(alpha: 0.14);
                       }
                     } else if (_isAnswered) {
-                      if (idx == currentQuestion.correctIndex) {
+                      if (origIdx == currentQuestion.correctIndex) {
                         borderColor = tokens.success;
                         bgColor = tokens.success.withValues(alpha: 0.16);
                         trailing = const PixelSpriteIcon(PixelSprite.check, size: 18);
-                      } else if (selected == idx) {
+                      } else if (selected == origIdx) {
                         borderColor = tokens.danger;
                         bgColor = tokens.danger.withValues(alpha: 0.16);
                         trailing = const PixelSpriteIcon(PixelSprite.cross, size: 18);
@@ -859,53 +935,17 @@ class _QuizViewState extends ConsumerState<QuizView> {
                     }
 
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: GestureDetector(
-                        onTap: () => _handleOptionTap(idx),
-                        child: PixelPanel(
-                          color: bgColor,
-                          borderColor: borderColor,
-                          shadowOffset: selected == idx ? const Offset(2, 2) : const Offset(4, 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 32),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: selected == idx ? tokens.primary : tokens.surfaceAlt,
-                                    border: Border.all(color: tokens.border, width: 2),
-                                  ),
-                                  child: Text(
-                                    letter,
-                                    style: PixelTheme.displayStyle(
-                                      12,
-                                      color: selected == idx ? tokens.onPrimary : tokens.ink,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    optionText,
-                                    style: PixelTheme.bodyStyle(
-                                      15,
-                                      color: tokens.ink,
-                                      weight: selected == idx ? FontWeight.w700 : FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                if (trailing != null) ...[
-                                  const SizedBox(width: 8),
-                                  trailing,
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: PixelOptionTile(
+                        key: Key('quiz_option_$displayIdx'),
+                        letter: letter,
+                        text: optionText,
+                        selected: selected == origIdx,
+                        enabled: optionsEnabled,
+                        backgroundColor: bgColor,
+                        borderColor: borderColor,
+                        trailing: trailing,
+                        onTap: optionsEnabled ? () => _handleOptionTap(origIdx) : null,
                       ),
                     );
                   },
@@ -961,6 +1001,31 @@ class _QuizViewState extends ConsumerState<QuizView> {
             ],
           ),
         ),
+      ),
+    ),
+    );
+  }
+}
+
+class _ReviewLetterTag extends StatelessWidget {
+  const _ReviewLetterTag({required this.letter, required this.color});
+
+  final String letter;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        border: Border.all(color: color, width: 1.5),
+      ),
+      child: Text(
+        letter,
+        style: PixelTheme.displayStyle(10, color: color, weight: FontWeight.w700),
       ),
     );
   }
