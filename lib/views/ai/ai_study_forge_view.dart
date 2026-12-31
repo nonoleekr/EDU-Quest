@@ -2,6 +2,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/router.dart';
 
 import '../../models/question.dart';
 import '../../models/quiz.dart';
@@ -1150,13 +1153,32 @@ class _AiStudyForgeViewState extends ConsumerState<AiStudyForgeView> {
   }
 
   void _openStudyTome(StudyGuide guide) {
+    final router = GoRouter.maybeOf(context);
+    final canPractice = guide.isLocalOnly &&
+        guide.practiceQuestions.isNotEmpty &&
+        widget.onStartSoloPractice != null;
+
+    if (router != null) {
+      router.push(
+        '/study-tome',
+        extra: StudyTomeRouteArgs(
+          guide: guide,
+          onStartSoloPractice: canPractice
+              ? () {
+                  router.pop();
+                  _launchStudentPractice(guide);
+                }
+              : null,
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (viewerCtx) => StudyGuideViewerView(
           guide: guide,
-          onStartSoloPractice: guide.isLocalOnly &&
-                  guide.practiceQuestions.isNotEmpty &&
-                  widget.onStartSoloPractice != null
+          onStartSoloPractice: canPractice
               ? () {
                   Navigator.of(viewerCtx).pop();
                   _launchStudentPractice(guide);

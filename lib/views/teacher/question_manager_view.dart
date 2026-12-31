@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/question.dart';
 import '../../models/quiz.dart';
@@ -88,11 +89,18 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const PixelSpriteIcon(PixelSprite.spark, size: 22),
             onPressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AiStudyForgeView(initialQuizId: widget.quiz.id),
-                ),
-              );
+              final router = GoRouter.maybeOf(context);
+              if (router != null) {
+                await router.push(
+                  '/ai-forge?quizId=${Uri.encodeComponent(widget.quiz.id)}',
+                );
+              } else {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AiStudyForgeView(initialQuizId: widget.quiz.id),
+                  ),
+                );
+              }
               ref.invalidate(quizQuestionsProvider(widget.quiz.id));
               ref.invalidate(teacherQuizzesProvider);
             },

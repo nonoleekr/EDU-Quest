@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/quiz_providers.dart';
+import '../services/browser_leave_guard.dart';
 import '../services/chiptune_sfx_service.dart';
 import '../theme/pixel_theme.dart';
 import '../views/dashboard_view.dart';
@@ -362,6 +363,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
         ),
       );
       if (leave != true || !mounted) return;
+      BrowserLeaveGuard.setEnabled(false);
       ref.read(quizInProgressProvider.notifier).state = false;
       ref.read(activeStudentQuizProvider.notifier).state = null;
       ref.read(activeCustomPracticeProvider.notifier).state = null;
@@ -401,7 +403,13 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       currentIndex: _currentTabIndex,
       onSelect: _selectTab,
       body: appViews[_currentTabIndex],
-      onSignOut: user == null ? null : () => ref.read(authProvider.notifier).signOut(),
+      onSignOut: user == null
+          ? null
+          : () {
+              BrowserLeaveGuard.setEnabled(false);
+              ref.read(quizInProgressProvider.notifier).state = false;
+              ref.read(authProvider.notifier).signOut();
+            },
       hudActions: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -453,7 +461,13 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
       currentIndex: _currentTabIndex,
       onSelect: (index) => setState(() => _currentTabIndex = index),
       body: teacherViews[_currentTabIndex],
-      onSignOut: user == null ? null : () => ref.read(authProvider.notifier).signOut(),
+      onSignOut: user == null
+          ? null
+          : () {
+              BrowserLeaveGuard.setEnabled(false);
+              ref.read(quizInProgressProvider.notifier).state = false;
+              ref.read(authProvider.notifier).signOut();
+            },
     );
   }
 }

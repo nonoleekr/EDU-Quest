@@ -8,6 +8,15 @@ import '../local/demo_store.dart';
 abstract class AuthRepository {
   AppUser? get currentUser;
 
+  /// True when a persisted cloud session exists on startup and the user's
+  /// profile still needs to be fetched before deciding whether to show `/auth`.
+  bool get hasPendingSession;
+
+  /// Loads the currently persisted session's user profile (or returns null when
+  /// signed out or on an anonymous session). Throws if loading fails while a
+  /// named session is active, so the caller can keep the session and offer Retry.
+  Future<AppUser?> restoreSession();
+
   Stream<AppUser?> authStateChanges();
 
   Future<AppUser> signUp({
@@ -102,6 +111,12 @@ class LocalAuthRepository implements AuthRepository {
 
   @override
   AppUser? get currentUser => _currentUser;
+
+  @override
+  bool get hasPendingSession => false;
+
+  @override
+  Future<AppUser?> restoreSession() async => _currentUser;
 
   @override
   Stream<AppUser?> authStateChanges() => _controller.stream;
@@ -229,23 +244,75 @@ class SupabaseAuthRepository implements AuthRepository {
   final SupabaseClient _client;
   AppUser? _cachedUser;
 
+  static bool isAnonymousUser(User user) {
+    if (user.isAnonymous) return true;
+    final provider = (user.appMetadata['provider'] as String?)?.toLowerCase();
+    return provider == 'anonymous' && (user.email ?? '').trim().isEmpty;
+  }
+
+  bool get _hasNamedSupabaseSession {
+    final authUser = _client.auth.currentUser;
+    return authUser != null && !isAnonymousUser(authUser);
+  }
+
   @override
   AppUser? get currentUser => _cachedUser;
 
   @override
-  Stream<AppUser?> authStateChanges() async* {
+  bool get hasPendingSession => _hasNamedSupabaseSession && _cachedUser == null;
+
+  @override
+  Future<AppUser?> restoreSession() async {
     await _refreshCurrentUser();
-    yield _cachedUser;
-    await for (final _ in _client.auth.onAuthStateChange) {
-      await _refreshCurrentUser();
-      yield _cachedUser;
-    }
+    return _cachedUser;
+  }
+
+  @override
+  Stream<AppUser?> authStateChanges() {
+    late final StreamController<AppUser?> controller;
+    StreamSubscription<AuthState>? sub;
+
+    controller = StreamController<AppUser?>.broadcast(
+      onListen: () {
+        sub ??= _client.auth.onAuthStateChange.listen((authState) async {
+          if (authState.event == AuthChangeEvent.signedOut) {
+            if (_cachedUser?.isGuest != true) {
+              _cachedUser = null;
+              if (!controller.isClosed) controller.add(null);
+            }
+            return;
+          }
+          final sessionUser = authState.session?.user ?? _client.auth.currentUser;
+          if (sessionUser == null || isAnonymousUser(sessionUser)) {
+            if (_cachedUser?.isGuest != true) {
+              _cachedUser = null;
+              if (!controller.isClosed) controller.add(null);
+            }
+            return;
+          }
+          try {
+            await _refreshCurrentUser();
+            if (!controller.isClosed) controller.add(_cachedUser);
+          } catch (e, st) {
+            if (!controller.isClosed) controller.addError(e, st);
+          }
+        });
+      },
+      onCancel: () async {
+        await sub?.cancel();
+        sub = null;
+      },
+    );
+
+    return controller.stream;
   }
 
   Future<void> _refreshCurrentUser() async {
     final authUser = _client.auth.currentUser;
-    if (authUser == null) {
-      _cachedUser = null;
+    if (authUser == null || isAnonymousUser(authUser)) {
+      if (_cachedUser?.isGuest != true) {
+        _cachedUser = null;
+      }
       return;
     }
     final row = await _client

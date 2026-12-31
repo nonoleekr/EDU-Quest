@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app/router.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/party_pack_repository.dart';
+import '../../models/app_user.dart';
 import '../../models/live_room.dart';
 import '../../models/question.dart';
 import '../../providers/ai_providers.dart';
@@ -32,6 +35,63 @@ enum _DeckSource { partyPack, aiTopic }
 /// Party Decks.
 class GameNightHubView extends ConsumerStatefulWidget {
   const GameNightHubView({super.key});
+
+  /// Resolves the Game Night player identity safely:
+  /// - A signed-in, non-guest user uses their own account (matching Supabase auth
+  ///   in Cloud Mode).
+  /// - A guest in Cloud Mode may use ONLY an anonymous Supabase session and must
+  ///   never inherit a named student's session.
+  static Future<({String userId, String displayName})> resolvePlayerIdentity({
+    required String rawDisplayName,
+    required AppUser? appUser,
+    required bool isCloud,
+    required SupabaseClient? supabaseClient,
+    required String Function() nextLocalGuestId,
+  }) async {
+    final displayName =
+        rawDisplayName.trim().isEmpty ? 'PartyPlayer' : rawDisplayName.trim();
+
+    if (appUser != null && !appUser.isGuest) {
+      if (isCloud && supabaseClient != null) {
+        final supaUser = supabaseClient.auth.currentUser;
+        if (supaUser == null ||
+            SupabaseAuthRepository.isAnonymousUser(supaUser) ||
+            supaUser.id != appUser.id) {
+          throw const FormatException(
+            'Your signed-in session does not match this account. Please refresh or sign in again.',
+          );
+        }
+      }
+      return (userId: appUser.id, displayName: displayName);
+    }
+
+    if (isCloud && supabaseClient != null) {
+      var supaUser = supabaseClient.auth.currentUser;
+      if (supaUser != null && !SupabaseAuthRepository.isAnonymousUser(supaUser)) {
+        throw const FormatException(
+          'Another account is still signed in on this browser. Please sign out before joining as a guest.',
+        );
+      }
+      if (supaUser == null) {
+        try {
+          final res = await supabaseClient.auth.signInAnonymously(
+            data: {'display_name': displayName, 'role': 'student'},
+          );
+          supaUser = res.user;
+        } catch (_) {
+          throw const FormatException(
+            'Sign in (or enable Anonymous Sign-In in Supabase) to join Cloud Game Night rooms.',
+          );
+        }
+      }
+      if (supaUser == null || !SupabaseAuthRepository.isAnonymousUser(supaUser)) {
+        throw const FormatException('Could not initialize guest session.');
+      }
+      return (userId: supaUser.id, displayName: displayName);
+    }
+
+    return (userId: nextLocalGuestId(), displayName: displayName);
+  }
 
   @override
   ConsumerState<GameNightHubView> createState() => _GameNightHubViewState();
@@ -71,39 +131,16 @@ class _GameNightHubViewState extends ConsumerState<GameNightHubView> {
     super.dispose();
   }
 
-  Future<({String userId, String displayName})> _ensurePlayerIdentity() async {
-    final displayName = _nicknameController.text.trim().isEmpty
-        ? 'PartyPlayer'
-        : _nicknameController.text.trim();
-    final signedIn = ref.read(authProvider).user;
-    if (signedIn != null) {
-      return (userId: signedIn.id, displayName: displayName);
-    }
-
+  Future<({String userId, String displayName})> _ensurePlayerIdentity() {
     final isCloud = ref.read(isSupabaseConfiguredProvider);
-    if (isCloud) {
-      final client = Supabase.instance.client;
-      var supaUser = client.auth.currentUser;
-      if (supaUser == null) {
-        try {
-          final res = await client.auth.signInAnonymously(
-            data: {'display_name': displayName, 'role': 'student'},
-          );
-          supaUser = res.user;
-        } catch (_) {
-          throw const FormatException(
-            'Sign in (or enable Anonymous Sign-In in Supabase) to join Cloud Game Night rooms.',
-          );
-        }
-      }
-      if (supaUser == null) {
-        throw const FormatException('Could not initialize guest session.');
-      }
-      return (userId: supaUser.id, displayName: displayName);
-    }
-
-    _localGuestId ??= 'guest-gn-${DateTime.now().microsecondsSinceEpoch}';
-    return (userId: _localGuestId!, displayName: displayName);
+    return GameNightHubView.resolvePlayerIdentity(
+      rawDisplayName: _nicknameController.text,
+      appUser: ref.read(authProvider).user,
+      isCloud: isCloud,
+      supabaseClient: isCloud ? Supabase.instance.client : null,
+      nextLocalGuestId: () =>
+          _localGuestId ??= 'guest-gn-${DateTime.now().microsecondsSinceEpoch}',
+    );
   }
 
   Future<void> _joinRoom() async {
@@ -245,6 +282,18 @@ class _GameNightHubViewState extends ConsumerState<GameNightHubView> {
   }
 
   void _openRoom(LiveRoomState room, String userId, String displayName) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push(
+        '/game-night/room/${Uri.encodeComponent(room.id)}',
+        extra: LiveRoomRouteArgs(
+          initialRoom: room,
+          currentUserId: userId,
+          currentDisplayName: displayName,
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => LiveRoomView(
