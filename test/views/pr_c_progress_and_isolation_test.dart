@@ -1,0 +1,400 @@
+import 'package:eduquest/app/eduquest_app.dart';
+import 'package:eduquest/data/local/demo_store.dart';
+import 'package:eduquest/data/local/user_scope.dart';
+import 'package:eduquest/data/repositories/auth_repository.dart';
+import 'package:eduquest/data/repositories/daily_quest_repository.dart';
+import 'package:eduquest/data/repositories/quiz_repository.dart';
+import 'package:eduquest/models/app_user.dart';
+import 'package:eduquest/models/daily_quest.dart';
+import 'package:eduquest/models/question.dart';
+import 'package:eduquest/models/quiz_attempt.dart';
+import 'package:eduquest/models/user_profile.dart';
+import 'package:eduquest/providers/attempts_provider.dart';
+import 'package:eduquest/providers/auth_provider.dart';
+import 'package:eduquest/providers/daily_quest_providers.dart';
+import 'package:eduquest/providers/profile_provider.dart';
+import 'package:eduquest/providers/repository_providers.dart';
+import 'package:eduquest/theme/pixel_theme.dart';
+import 'package:eduquest/views/daily/daily_quest_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../fakes/fake_repositories.dart';
+
+List<Question> _dailyBank() => [
+      for (var i = 0; i < 8; i++)
+        Question(
+          id: 'dq-c-$i',
+          category: 'Computing Basics',
+          text: 'Daily C question $i?',
+          options: const ['Right Answer', 'Option B', 'Option C', 'Option D'],
+          correctIndex: 0,
+          explanation: 'Option A is correct.',
+        ),
+    ];
+
+void main() {
+  group('PR C Fix 6: Daily Quest saves progress, enforces wall-clock timer, and isolates days', () {
+    testWidgets(
+        'start screen waits before timer, in-app leave warns, leaving after lock resumes on next stage, and leaving mid-question enforces wall-clock expiry',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var currentNow = DateTime.utc(2026, 12, 31, 6, 0, 0);
+      final dailyStore = FakeDemoStore();
+      final questionRepo = FakeQuestionRepository()..seedWith(_dailyBank());
+
+      Future<ProviderContainer> mountDaily() async {
+        final container = ProviderContainer(
+          overrides: [
+            isSupabaseConfiguredProvider.overrideWithValue(false),
+            questionRepositoryProvider.overrideWithValue(questionRepo),
+            authRepositoryProvider.overrideWithValue(LocalAuthRepository()),
+            dailyQuestStoreProvider.overrideWithValue(dailyStore),
+            dailyQuestNowProvider.overrideWithValue(() => currentNow),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: PixelTheme.light(),
+              home: DailyQuestView(key: UniqueKey()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return container;
+      }
+
+      // 1. Fresh Daily Quest shows start screen before starting timer.
+      await mountDaily();
+      expect(find.byKey(const Key('daily_start_panel')), findsOneWidget);
+      expect(find.byKey(const Key('daily_start_button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('daily_start_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Stage 1/5'), findsOneWidget);
+
+      // Lock Stage 1 answer.
+      await tester.tap(find.byKey(const Key('daily_option_0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('daily_next_button')), findsOneWidget);
+
+      // Tap back -> in-app exit dialog appears with required warning text.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your progress is saved. The timer for this question keeps running.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Stay'));
+      await tester.pumpAndSettle();
+
+      // Simulate browser refresh / reopen AFTER locking Stage 1 -> resumes at Stage 2!
+      currentNow = currentNow.add(const Duration(seconds: 5));
+      await mountDaily();
+      expect(find.textContaining('Stage 2/5'), findsOneWidget);
+      expect(find.byKey(const Key('daily_start_panel')), findsNothing);
+
+      // Simulate leaving MID-Stage 2 for 25 seconds (> 20s stage limit) -> resumes timed out!
+      currentNow = currentNow.add(const Duration(seconds: 25));
+      await mountDaily();
+      expect(find.textContaining('Stage 2/5'), findsOneWidget);
+      expect(find.textContaining('TIME UP'), findsOneWidget);
+      expect(find.byKey(const Key('daily_next_button')), findsOneWidget);
+
+      // Advance through stages 3, 4, 5 and finish -> cannot be replayed.
+      await tester.tap(find.byKey(const Key('daily_next_button')));
+      await tester.pumpAndSettle();
+      for (var s = 2; s < 5; s++) {
+        await tester.ensureVisible(find.byKey(const Key('daily_option_0')));
+        await tester.tap(find.byKey(const Key('daily_option_0')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('daily_next_button')));
+        await tester.tap(find.byKey(const Key('daily_next_button')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byKey(const Key('daily_result_panel')), findsOneWidget);
+
+      // Re-mounting after finish still shows final result (cannot replay).
+      await mountDaily();
+      expect(find.byKey(const Key('daily_result_panel')), findsOneWidget);
+    });
+
+    test('yesterday in-progress record does not affect today quest, and legacy v1 key is ignored',
+        () async {
+      final store = FakeDemoStore();
+      // Plant legacy unowned v1 key (must NOT be deleted and must NOT be shown).
+      await store.writeJson('daily_quest_state_v1', {
+        'results': {
+          '2026-12-31': {
+            'quest_date': '2026-12-31',
+            'quest_number': 31,
+            'title': 'Legacy Result',
+            'result_tiles': 'GGGGG',
+            'correct': 5,
+            'total': 5,
+            'score': 9000,
+            'elapsed_ms': 5000,
+            'streak_after': 9,
+            'completed_at': '2026-12-31T00:00:00Z',
+          },
+        },
+      });
+
+      final repo = DailyQuestRepository(
+        questionRepository: FakeQuestionRepository()..seedWith(_dailyBank()),
+        store: store,
+      );
+
+      // Save yesterday's unfinished progress for guest.
+      await repo.saveInProgress(
+        DailyQuestProgress(
+          questDate: '2026-12-30',
+          questNumber: 30,
+          isCloud: false,
+          currentStageIndex: 3,
+          stageStartedAt: DateTime.utc(2026, 12, 30, 4, 0),
+          stageLocked: false,
+          selectedAnswers: const [0, 0, 0, null, null],
+          perQuestionMs: const [2000, 2000, 2000, 0, 0],
+          liveTiles: const [DailyTile.fastCorrect, DailyTile.fastCorrect, DailyTile.fastCorrect, null, null],
+          runningScore: 4000,
+        ),
+        scopeId: UserScope.guestScopeId,
+      );
+
+      final todayBundle = await repo.loadQuest(
+        now: DateTime.utc(2026, 12, 31, 6, 0),
+        scopeId: UserScope.guestScopeId,
+      );
+      expect(todayBundle.existingResult, isNull);
+      expect(todayBundle.inProgress, isNull);
+      // Legacy unowned key stays untouched on disk.
+      expect(store.read('daily_quest_state_v1'), isNotNull);
+    });
+  });
+
+  group('PR C Fix 7: Progress is strictly isolated per user on a shared device', () {
+    testWidgets(
+        'Student A earns XP & attempts -> Guest & Student B see clean 0 XP/0 attempts -> Student A signs back in and gets A progress back without refresh',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final questionRepo = FakeQuestionRepository()..seedWith(_dailyBank());
+      final attemptRepo = FakeAttemptRepository();
+      final profileRepo = FakeProfileRepository();
+      final dailyStore = FakeDemoStore();
+      final authRepo = LocalAuthRepository();
+      final quizRepo = LocalQuizRepository(authRepository: authRepo);
+
+      final container = ProviderContainer(
+        overrides: [
+          isSupabaseConfiguredProvider.overrideWithValue(false),
+          questionRepositoryProvider.overrideWithValue(questionRepo),
+          attemptRepositoryProvider.overrideWithValue(attemptRepo),
+          profileRepositoryProvider.overrideWithValue(profileRepo),
+          dailyQuestStoreProvider.overrideWithValue(dailyStore),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          quizRepositoryProvider.overrideWithValue(quizRepo),
+          dailyQuestNowProvider.overrideWithValue(() => DateTime.utc(2026, 12, 31, 6, 0)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const EduQuestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Student A (Demo Student) signs in, earns 40 XP + 1 attempt + finishes Daily Quest.
+      await tester.tap(find.text('Demo Student'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 XP'), findsOneWidget);
+
+      container.read(profileProvider.notifier).applyQuizResult(
+            xpEarned: 40,
+            percent: 80,
+            activityTime: DateTime(2026, 12, 31),
+          );
+      container.read(attemptsProvider.notifier).addAttempt(
+            QuizAttempt(
+              id: 'att-a-1',
+              date: DateTime(2026, 12, 31),
+              category: 'Science',
+              correct: 4,
+              incorrect: 1,
+              skipped: 0,
+              total: 5,
+              xpEarned: 40,
+            ),
+          );
+      await container.read(authProvider.notifier).syncStats(
+            xp: 40,
+            streak: 1,
+            lastActiveDate: DateTime(2026, 12, 31),
+            highScorePercent: 80,
+          );
+      await tester.pumpAndSettle();
+
+      expect(find.text('40 XP'), findsOneWidget);
+      expect(find.text('1 Day'), findsOneWidget);
+
+      // Student A signs out.
+      await container.read(authProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+
+      // 2. Guest enters Offline Practice -> sees 0 XP, 0 Days, 0 attempts (NOT Student A's!).
+      await tester.ensureVisible(find.text('Continue Offline Practice'));
+      await tester.tap(find.text('Continue Offline Practice'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 XP'), findsOneWidget);
+      expect(find.text('0 Days'), findsOneWidget);
+      expect(container.read(attemptsProvider), isEmpty);
+
+      // Guest signs out.
+      await container.read(authProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+
+      // 3. Student B creates account -> sees 0 XP, earns 20 XP -> never includes Student A's 40 XP!
+      await container.read(authProvider.notifier).signUp(
+            email: 'studentb@eduquest.demo',
+            password: 'password123',
+            displayName: 'Student B',
+            role: UserRole.student,
+          );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 XP'), findsOneWidget);
+      expect(container.read(attemptsProvider), isEmpty);
+
+      container.read(profileProvider.notifier).applyQuizResult(
+            xpEarned: 20,
+            percent: 60,
+            activityTime: DateTime(2026, 12, 31),
+          );
+      await container.read(authProvider.notifier).syncStats(
+            xp: 20,
+            streak: 1,
+            lastActiveDate: DateTime(2026, 12, 31),
+            highScorePercent: 60,
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('20 XP'), findsOneWidget);
+
+      // Reset My Stats as Student B affects ONLY Student B.
+      container.read(profileProvider.notifier).reset();
+      await container.read(authProvider.notifier).syncStats(
+            xp: 0,
+            streak: 0,
+            lastActiveDate: null,
+            highScorePercent: 0,
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('0 XP'), findsOneWidget);
+
+      // 4. Student A signs back in -> A's 40 XP, 1 Day streak, and attempt are intact without refresh!
+      await container.read(authProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Demo Student'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('40 XP'), findsOneWidget);
+      expect(find.text('1 Day'), findsOneWidget);
+      expect(container.read(attemptsProvider), hasLength(1));
+
+      // Verify My Attempts tab shows A's attempt.
+      await tester.tap(find.text('Rankings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My Attempts'));
+      await tester.pumpAndSettle();
+      expect(find.text('4/5 correct'), findsOneWidget);
+    });
+
+    test('Reset demo data clears demo/guest scopes without touching cloud user IDs', () async {
+      final profileRepo = FakeProfileRepository();
+      final attemptRepo = FakeAttemptRepository();
+      final dailyStore = FakeDemoStore();
+      final dailyRepo = DailyQuestRepository(
+        questionRepository: FakeQuestionRepository()..seedWith(_dailyBank()),
+        store: dailyStore,
+      );
+
+      // Seed both a demo user and a cloud UUID user.
+      await profileRepo.saveForUser('student-demo-1', UserProfile(name: 'Demo', xp: 80));
+      await profileRepo.saveForUser('cloud-uuid-999', UserProfile(name: 'Cloud', xp: 500));
+      await attemptRepo.addForUser(
+        'student-demo-1',
+        QuizAttempt(
+          id: 'd1',
+          date: DateTime(2026, 12, 31),
+          category: 'Science',
+          correct: 5,
+          incorrect: 0,
+          skipped: 0,
+          total: 5,
+          xpEarned: 100,
+        ),
+      );
+      await attemptRepo.addForUser(
+        'cloud-uuid-999',
+        QuizAttempt(
+          id: 'c1',
+          date: DateTime(2026, 12, 31),
+          category: 'Science',
+          correct: 5,
+          incorrect: 0,
+          skipped: 0,
+          total: 5,
+          xpEarned: 100,
+        ),
+      );
+      final q = (await dailyRepo.loadQuest(
+        now: DateTime.utc(2026, 12, 31, 6, 0),
+        scopeId: 'cloud-uuid-999',
+      ))
+          .quest;
+      await dailyRepo.submitAttempt(
+        quest: q,
+        selectedIndexes: const [0, 0, 0, 0, 0],
+        perQuestionMs: const [2000, 2000, 2000, 2000, 2000],
+        scopeId: 'cloud-uuid-999',
+      );
+      await dailyRepo.submitAttempt(
+        quest: q,
+        selectedIndexes: const [0, 0, 0, 0, 0],
+        perQuestionMs: const [2000, 2000, 2000, 2000, 2000],
+        scopeId: 'student-demo-1',
+      );
+
+      // Clear demo + guest only.
+      const demoIds = ['guest', 'student-demo-1', 'teacher-demo-1'];
+      await profileRepo.clearForUsers(demoIds);
+      await attemptRepo.clearForUsers(demoIds);
+      await dailyRepo.clearForUsers(demoIds);
+
+      expect(profileRepo.getForUser('student-demo-1'), isNull);
+      expect(attemptRepo.getAllForUser('student-demo-1'), isEmpty);
+      expect(dailyRepo.getSavedResult('2026-12-31', scopeId: 'student-demo-1'), isNull);
+
+      // Cloud user's data is completely untouched!
+      expect(profileRepo.getForUser('cloud-uuid-999')?.xp, 500);
+      expect(attemptRepo.getAllForUser('cloud-uuid-999'), hasLength(1));
+      expect(dailyRepo.getSavedResult('2026-12-31', scopeId: 'cloud-uuid-999'), isNotNull);
+    });
+  });
+}

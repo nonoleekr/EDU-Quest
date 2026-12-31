@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/local/user_scope.dart';
 import '../../models/app_user.dart';
+import '../../providers/attempts_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/daily_quest_providers.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
@@ -78,9 +82,21 @@ class _AuthViewState extends ConsumerState<AuthView> {
       ),
     );
     if (confirmed != true) return;
+    // Collect demo + guest scope IDs before clearing demo auth store so ONLY
+    // demo/guest progress is wiped and any cloud user IDs stay untouched.
+    final demoScopeIds = <String>{
+      UserScope.guestScopeId,
+      for (final u in ref.read(authRepositoryProvider).getAllUsersSync()) u.id,
+    };
     await ref.read(demoStoreProvider)?.clear();
+    await ref.read(profileRepositoryProvider).clearForUsers(demoScopeIds);
+    await ref.read(attemptRepositoryProvider).clearForUsers(demoScopeIds);
+    await ref.read(dailyQuestRepositoryProvider).clearForUsers(demoScopeIds);
     if (!mounted) return;
     ref.invalidate(authRepositoryProvider);
+    ref.invalidate(profileProvider);
+    ref.invalidate(attemptsProvider);
+    ref.invalidate(todayDailyQuestProvider);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('The demo is back to how it started.')),
     );
