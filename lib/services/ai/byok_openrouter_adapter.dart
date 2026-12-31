@@ -61,24 +61,26 @@ class ByokOpenRouterAdapter implements AiProviderAdapter {
       );
     }
 
-    final validatedText = NotebookLmImportService.validateSourceText(
-      request.sourceText,
-      maxChars: maxInputChars,
+    final validatedText = AiPromptBuilder.validateRequestSource(
+      request,
+      maxStudyChars: maxInputChars,
     );
     final sanitizedRequest = StudyPackRequest(
       sourceText: validatedText,
       sourceLabel: request.sourceLabel,
       questionCount: request.questionCount,
       existingQuestions: request.existingQuestions,
+      mode: request.mode,
+      difficulty: request.difficulty,
     );
 
     final body = jsonEncode({
       'model': _model,
-      'temperature': 0.2,
+      'temperature': sanitizedRequest.mode == GenerationMode.partyDeck ? 0.5 : 0.2,
       'max_tokens': AiPromptBuilder.maxOutputTokens,
       'response_format': {'type': 'json_object'},
       'messages': [
-        {'role': 'system', 'content': AiPromptBuilder.systemInstruction},
+        {'role': 'system', 'content': AiPromptBuilder.systemInstructionFor(sanitizedRequest.mode)},
         {'role': 'user', 'content': AiPromptBuilder.buildUserPrompt(sanitizedRequest)},
       ],
     });

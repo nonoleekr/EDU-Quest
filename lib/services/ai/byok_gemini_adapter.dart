@@ -53,22 +53,24 @@ class ByokGeminiAdapter implements AiProviderAdapter {
       );
     }
 
-    final validatedText = NotebookLmImportService.validateSourceText(
-      request.sourceText,
-      maxChars: maxInputChars,
+    final validatedText = AiPromptBuilder.validateRequestSource(
+      request,
+      maxStudyChars: maxInputChars,
     );
     final sanitizedRequest = StudyPackRequest(
       sourceText: validatedText,
       sourceLabel: request.sourceLabel,
       questionCount: request.questionCount,
       existingQuestions: request.existingQuestions,
+      mode: request.mode,
+      difficulty: request.difficulty,
     );
 
     final uri = Uri.parse('$_baseUrl/$_model:generateContent');
     final body = jsonEncode({
       'systemInstruction': {
         'parts': [
-          {'text': AiPromptBuilder.systemInstruction},
+          {'text': AiPromptBuilder.systemInstructionFor(sanitizedRequest.mode)},
         ],
       },
       'contents': [
@@ -80,7 +82,7 @@ class ByokGeminiAdapter implements AiProviderAdapter {
         },
       ],
       'generationConfig': {
-        'temperature': 0.2,
+        'temperature': sanitizedRequest.mode == GenerationMode.partyDeck ? 0.5 : 0.2,
         'maxOutputTokens': AiPromptBuilder.maxOutputTokens,
         'responseMimeType': 'application/json',
         'responseSchema': AiPromptBuilder.geminiResponseSchema(),
