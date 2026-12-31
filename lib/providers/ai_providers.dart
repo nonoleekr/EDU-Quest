@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/study_guide.dart';
 import '../services/ai/ai_key_vault.dart';
+import '../services/ai/ai_prompt_builder.dart';
 import '../services/ai/ai_provider_adapter.dart';
 import '../services/ai/byok_gemini_adapter.dart';
 import '../services/ai/byok_openrouter_adapter.dart';
-import '../services/notebooklm_import_service.dart';
+import '../services/ai/eduquest_free_plan_adapter.dart';
 import 'repository_providers.dart';
 
 /// Local key vault for personal BYOK API keys (never persisted to Supabase).
@@ -15,9 +17,22 @@ final aiKeyVaultProvider = Provider<AiKeyVault>((ref) => AiKeyVault());
 /// Injectable HTTP client for BYOK adapters (overridden with MockClient in tests).
 final aiHttpClientProvider = Provider<http.Client>((ref) => http.Client());
 
-/// Slice 3 overrides this with `EduQuestFreePlanAdapter` backed by the
-/// `ai-study-generate` Supabase Edge Function.
-final freePlanAdapterProvider = Provider<AiProviderAdapter?>((ref) => null);
+/// Free Plan adapter backed by the `ai-study-generate` Supabase Edge Function
+/// in Cloud Mode; null in Local Demo Mode (forcing explicit BYOK / NotebookLM).
+final freePlanAdapterProvider = Provider<AiProviderAdapter?>((ref) {
+  final useSupabase = ref.watch(isSupabaseConfiguredProvider);
+  if (!useSupabase) return null;
+  return EduQuestFreePlanAdapter.fromSupabase(Supabase.instance.client);
+});
+
+/// Live Free Plan daily quota status for the HUD badge (disabled in Demo Mode).
+final aiQuotaStatusProvider = FutureProvider<AiQuotaStatus>((ref) async {
+  final adapter = ref.watch(freePlanAdapterProvider);
+  if (adapter is EduQuestFreePlanAdapter) {
+    return adapter.fetchQuotaStatus();
+  }
+  return AiQuotaStatus.disabled();
+});
 
 /// Active user-selected AI mode. Defaults to [AiMode.freePlan] and NEVER
 /// silently switches billing modes on error (fail closed).
@@ -164,9 +179,9 @@ class AiStudyService {
     final active = _requireAdapter();
     // Validate bounds before issuing any network call.
     try {
-      NotebookLmImportService.validateSourceText(
-        request.sourceText,
-        maxChars: active.maxInputChars,
+      AiPromptBuilder.validateRequestSource(
+        request,
+        maxStudyChars: active.maxInputChars,
       );
     } on FormatException catch (e) {
       throw AiGenerationException(

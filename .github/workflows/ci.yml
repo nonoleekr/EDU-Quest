@@ -28,6 +28,9 @@ jobs:
       - name: Unit and widget tests
         run: flutter test
 
+      - name: Edge Function logic & security tests
+        run: node --test supabase/functions/ai-study-generate/logic.test.ts
+
   database_rules:
     runs-on: ubuntu-latest
     services:

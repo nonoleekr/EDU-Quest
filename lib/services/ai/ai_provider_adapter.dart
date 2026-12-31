@@ -10,6 +10,17 @@ enum AiMode {
   notebookLmImport,
 }
 
+/// Content generation mode shared across Study Forge and Game Night.
+enum GenerationMode {
+  studyPack('study_pack'),
+  partyDeck('party_deck');
+
+  const GenerationMode(this.wireName);
+  final String wireName;
+}
+
+enum PartyDifficulty { easy, medium, hard, mixed }
+
 enum AiErrorCode {
   unauthorized,
   rateLimited,
@@ -49,12 +60,16 @@ class StudyPackRequest {
     this.sourceLabel = 'Pasted notes',
     int questionCount = 5,
     this.existingQuestions = const [],
+    this.mode = GenerationMode.studyPack,
+    this.difficulty = PartyDifficulty.mixed,
   }) : questionCount = questionCount.clamp(3, 15);
 
   final String sourceText;
   final String sourceLabel;
   final int questionCount;
   final List<Question> existingQuestions;
+  final GenerationMode mode;
+  final PartyDifficulty difficulty;
 }
 
 /// Summary shown to the user before sending study material to any AI provider.
