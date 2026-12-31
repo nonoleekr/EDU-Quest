@@ -22,6 +22,17 @@ final dailyQuestScopeIdProvider = Provider<String>(
   (ref) => ref.watch(authProvider.select((s) => UserScope.scopeIdFor(s.user))),
 );
 
+/// Signed-in, non-guest user ID (null for guests and signed-out visitors).
+final dailyQuestSignedInUserIdProvider = Provider<String?>(
+  (ref) => ref.watch(
+    authProvider.select((s) {
+      final u = s.user;
+      if (u == null || u.isGuest) return null;
+      return u.id;
+    }),
+  ),
+);
+
 final dailyQuestRepositoryProvider = Provider<DailyQuestRepository>((ref) {
   final useSupabase = ref.watch(isSupabaseConfiguredProvider);
   return DailyQuestRepository(
@@ -42,8 +53,10 @@ final todayDailyQuestProvider = FutureProvider<
     })>((ref) async {
   final now = ref.watch(dailyQuestNowProvider)();
   final scopeId = ref.watch(dailyQuestScopeIdProvider);
+  final signedInUserId = ref.watch(dailyQuestSignedInUserIdProvider);
   return ref.watch(dailyQuestRepositoryProvider).loadQuest(
         now: now,
         scopeId: scopeId,
+        signedInUserId: signedInUserId,
       );
 });

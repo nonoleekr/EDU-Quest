@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/quiz.dart';
 import '../../providers/quiz_providers.dart';
@@ -40,9 +41,14 @@ class TeacherQuizzesView extends ConsumerWidget {
         ),
         data: (quizzes) {
           Future<void> openForge() async {
-            await Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AiStudyForgeView()),
-            );
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              await router.push('/ai-forge');
+            } else {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AiStudyForgeView()),
+              );
+            }
             ref.invalidate(teacherQuizzesProvider);
           }
 
@@ -140,9 +146,14 @@ class TeacherQuizzesView extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const QuizEditorView()),
-          );
+          final router = GoRouter.maybeOf(context);
+          if (router != null) {
+            await router.push('/teacher/quiz/new');
+          } else {
+            await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const QuizEditorView()),
+            );
+          }
           ref.invalidate(teacherQuizzesProvider);
         },
         backgroundColor: tokens.primary,
@@ -287,9 +298,14 @@ class _TeacherQuizCard extends ConsumerWidget {
                     ? PixelButtonVariant.secondary
                     : PixelButtonVariant.primary,
                 onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => QuestionManagerView(quiz: quiz)),
-                  );
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    await router.push('/teacher/quiz/questions', extra: quiz);
+                  } else {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => QuestionManagerView(quiz: quiz)),
+                    );
+                  }
                   ref.invalidate(teacherQuizzesProvider);
                 },
               ),
@@ -298,9 +314,14 @@ class _TeacherQuizCard extends ConsumerWidget {
                 compact: true,
                 variant: PixelButtonVariant.outline,
                 onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => QuizEditorView(existingQuiz: quiz)),
-                  );
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    await router.push('/teacher/quiz/edit', extra: quiz);
+                  } else {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => QuizEditorView(existingQuiz: quiz)),
+                    );
+                  }
                   ref.invalidate(teacherQuizzesProvider);
                 },
               ),
@@ -310,9 +331,14 @@ class _TeacherQuizCard extends ConsumerWidget {
                 variant:
                     quiz.isPublished ? PixelButtonVariant.primary : PixelButtonVariant.outline,
                 onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => QuizAnalyticsView(quiz: quiz)),
-                  );
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    router.push('/teacher/quiz/results', extra: quiz);
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => QuizAnalyticsView(quiz: quiz)),
+                    );
+                  }
                 },
               ),
             ],

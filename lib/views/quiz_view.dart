@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:uuid/uuid.dart';
 
+import '../app/router.dart';
 import '../models/question.dart';
 import '../models/quiz.dart';
 import '../models/quiz_attempt.dart';
@@ -15,6 +17,7 @@ import '../providers/profile_provider.dart';
 import '../providers/quiz_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/selected_category_provider.dart';
+import '../services/browser_leave_guard.dart';
 import '../services/chiptune_sfx_service.dart';
 import '../services/option_shuffle_service.dart';
 import '../services/quiz_session_service.dart';
@@ -77,10 +80,12 @@ class _QuizViewState extends ConsumerState<QuizView> {
   @override
   void dispose() {
     _timer?.cancel();
+    BrowserLeaveGuard.setEnabled(false);
     super.dispose();
   }
 
   void _setQuizInProgress(bool active) {
+    BrowserLeaveGuard.setEnabled(active);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(quizInProgressProvider.notifier).state = active;
@@ -356,6 +361,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
     );
     if (leave == true && mounted) {
       _timer?.cancel();
+      BrowserLeaveGuard.setEnabled(false);
       ref.read(quizInProgressProvider.notifier).state = false;
       ref.read(activeStudentQuizProvider.notifier).state = null;
       ref.read(activeCustomPracticeProvider.notifier).state = null;
@@ -365,6 +371,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
 
   void _goHomeFromResultsOrBriefing() {
     _timer?.cancel();
+    BrowserLeaveGuard.setEnabled(false);
     ref.read(quizInProgressProvider.notifier).state = false;
     ref.read(activeStudentQuizProvider.notifier).state = null;
     ref.read(activeCustomPracticeProvider.notifier).state = null;
@@ -395,6 +402,8 @@ class _QuizViewState extends ConsumerState<QuizView> {
             );
       } catch (e) {
         if (!mounted) return;
+        // Submission failed — answers are still unsubmitted, so re-arm leave guard.
+        _setQuizInProgress(true);
         setState(() {
           _submitting = false;
           _submitError = e is PostgrestException
@@ -622,6 +631,14 @@ class _QuizViewState extends ConsumerState<QuizView> {
                     variant: PixelButtonVariant.gold,
                     icon: const PixelSpriteIcon(PixelSprite.tome, size: 18),
                     onPressed: () {
+                      final router = GoRouter.maybeOf(context);
+                      if (router != null) {
+                        router.push(
+                          '/study-tome',
+                          extra: StudyTomeRouteArgs(guide: bundle.studyGuide!),
+                        );
+                        return;
+                      }
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => StudyGuideViewerView(guide: bundle.studyGuide!),

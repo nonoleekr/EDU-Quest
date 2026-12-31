@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../app/router.dart';
 import '../providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/quiz_providers.dart';
@@ -16,9 +18,6 @@ import '../widgets/pixel/pixel_progress_bar.dart';
 import '../widgets/pixel/pixel_responsive.dart';
 import '../widgets/pixel/pixel_sprites.dart';
 import '../widgets/pixel/pixel_text_field.dart';
-import 'ai/ai_study_forge_view.dart';
-import 'daily/daily_quest_view.dart';
-import 'game_night/game_night_hub_view.dart';
 
 /// --- VIEW 1: STUDENT RPG QUEST BOARD ---
 /// Above-the-fold layout placing Hero XP + Start Quiz side-by-side with
@@ -87,29 +86,18 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   }
 
   void _openAiStudyForge() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AiStudyForgeView(
-          onStartSoloPractice: widget.onStartQuiz,
-        ),
-      ),
+    context.push(
+      '/ai-forge',
+      extra: AiStudyForgeRouteArgs(onStartSoloPractice: widget.onStartQuiz),
     );
   }
 
   void _openDailyQuest() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const DailyQuestView(),
-      ),
-    );
+    context.push('/daily');
   }
 
   void _openGameNight() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const GameNightHubView(),
-      ),
-    );
+    context.push('/game-night');
   }
 
   @override

@@ -7,7 +7,19 @@ import '../../models/quiz.dart';
 import '../../services/daily_quest_service.dart';
 import '../local/demo_store.dart';
 import '../local/user_scope.dart';
+import 'auth_repository.dart';
 import 'question_repository.dart';
+
+/// Thrown when a cloud Daily Quest submission detects that the signed-in user
+/// changed or signed out after the quest started.
+class DailyQuestAccountMismatchException implements Exception {
+  const DailyQuestAccountMismatchException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 /// Persists Daily Quest results and streaks locally (works for zero-signup
 /// guests and offline play).
@@ -137,19 +149,31 @@ class DailyQuestRepository {
     }
   }
 
-  /// Loads today's Daily Quest. When signed into Supabase Cloud Mode, tries
-  /// `get_daily_quest` RPC first; falls back deterministically to the curated
-  /// local bank so Daily Quest is always playable (including zero-signup guests).
+  bool _matchesSignedInCloudUser(String? signedInUserId) {
+    final client = supabaseClient;
+    if (client == null) return false;
+    if (signedInUserId == null || signedInUserId.isEmpty) return false;
+    final supaUser = client.auth.currentUser;
+    if (supaUser == null || SupabaseAuthRepository.isAnonymousUser(supaUser)) {
+      return false;
+    }
+    return supaUser.id == signedInUserId;
+  }
+
+  /// Loads today's Daily Quest. Makes cloud `get_daily_quest` calls ONLY when
+  /// the app has a signed-in, non-guest user whose id matches
+  /// `supabaseClient.auth.currentUser.id`; otherwise uses the local quest.
   Future<({DailyQuest quest, DailyQuestResult? existingResult, DailyQuestProgress? inProgress})>
       loadQuest({
     DateTime? now,
     String scopeId = UserScope.guestScopeId,
+    String? signedInUserId,
   }) async {
     final dateYmd = DailyQuestService.mytDateString(now);
     final scoped = _stateFor(scopeId);
 
     final client = supabaseClient;
-    if (client != null && client.auth.currentUser != null) {
+    if (client != null && _matchesSignedInCloudUser(signedInUserId)) {
       try {
         final raw = await client.rpc(
           'get_daily_quest',
@@ -247,6 +271,8 @@ class DailyQuestRepository {
     required List<int?> selectedIndexes,
     required List<int> perQuestionMs,
     String scopeId = UserScope.guestScopeId,
+    String? signedInUserId,
+    String? startedByUserId,
   }) async {
     final scoped = _stateFor(scopeId);
     final existing = scoped.resultsByDate[quest.questDate];
@@ -258,7 +284,17 @@ class DailyQuestRepository {
 
     final totalElapsed = perQuestionMs.fold<int>(0, (sum, ms) => sum + ms);
 
-    if (quest.isCloud && supabaseClient != null && supabaseClient!.auth.currentUser != null) {
+    if (quest.isCloud) {
+      final expectedUserId = startedByUserId ?? signedInUserId;
+      if (expectedUserId == null ||
+          signedInUserId == null ||
+          signedInUserId != expectedUserId ||
+          !_matchesSignedInCloudUser(expectedUserId)) {
+        throw const DailyQuestAccountMismatchException(
+          'Your signed-in account changed during this Daily Quest. Sign back into the original account before submitting.',
+        );
+      }
+
       final raw = await supabaseClient!.rpc(
         'submit_daily_attempt',
         params: {

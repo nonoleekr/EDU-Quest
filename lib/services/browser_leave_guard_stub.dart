@@ -1,0 +1,1 @@
+void setBrowserLeaveGuardEnabled(bool enabled) {}

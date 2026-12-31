@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/repositories/daily_quest_repository.dart';
 import '../../models/daily_quest.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/daily_quest_providers.dart';
@@ -33,6 +34,7 @@ class DailyQuestView extends ConsumerStatefulWidget {
 
 class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
   String? _initializedSessionKey;
+  String? _startedByUserId;
   DailyQuest? _quest;
   DailyQuestResult? _result;
   List<List<int>> _optionOrders = const [];
@@ -129,6 +131,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
 
     _quest = quest;
     _result = existing;
+    _startedByUserId = ref.read(dailyQuestSignedInUserIdProvider);
     _submitError = null;
     _progressMismatch = false;
     _savedProgressWasCloud = null;
@@ -391,6 +394,8 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
             selectedIndexes: List<int?>.from(_selectedAnswers),
             perQuestionMs: List<int>.from(_perQuestionMs),
             scopeId: _scopeId(),
+            signedInUserId: ref.read(dailyQuestSignedInUserIdProvider),
+            startedByUserId: _startedByUserId,
           );
       ref.invalidate(todayDailyQuestProvider);
       if (!mounted) return;
@@ -399,6 +404,12 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       setState(() {
         _result = saved;
         _submitting = false;
+      });
+    } on DailyQuestAccountMismatchException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _submitError = e.message;
       });
     } catch (e) {
       // Keep saved in-progress record intact so the player can retry cleanly.

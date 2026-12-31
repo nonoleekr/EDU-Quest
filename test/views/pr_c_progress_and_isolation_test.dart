@@ -779,6 +779,12 @@ class _FakeCloudAuthRepository implements AuthRepository {
   AppUser? get currentUser => _signedIn ? serverUser : null;
 
   @override
+  bool get hasPendingSession => false;
+
+  @override
+  Future<AppUser?> restoreSession() async => _signedIn ? serverUser : null;
+
+  @override
   Stream<AppUser?> authStateChanges() => const Stream.empty();
 
   @override

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/quiz.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/quiz_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/pixel/pixel_button.dart';
@@ -87,11 +89,17 @@ class _QuizEditorViewState extends ConsumerState<QuizEditorView> {
         );
       }
 
+      ref.invalidate(teacherQuizzesProvider);
       if (!mounted) return;
       if (openQuestionsAfter) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => QuestionManagerView(quiz: saved)),
-        );
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          router.pushReplacement('/teacher/quiz/questions', extra: saved);
+        } else {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => QuestionManagerView(quiz: saved)),
+          );
+        }
       } else {
         Navigator.of(context).pop(saved);
       }
