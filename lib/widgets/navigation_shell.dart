@@ -72,8 +72,8 @@ class PixelHudActions extends ConsumerWidget {
               border: Border.all(color: tokens.onPrimary.withValues(alpha: 0.5), width: 1.5),
             ),
             child: PixelSpriteIcon(
-              isDark ? PixelSprite.sun : PixelSprite.moon,
-              size: 18,
+              isDark ? PixelSprite.moon : PixelSprite.sun,
+              size: 20,
             ),
           ),
         ),

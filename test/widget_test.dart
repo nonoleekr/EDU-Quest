@@ -9,6 +9,7 @@ import 'package:eduquest/providers/preferences_provider.dart';
 import 'package:eduquest/providers/quiz_providers.dart';
 import 'package:eduquest/providers/repository_providers.dart';
 import 'package:eduquest/theme/pixel_theme.dart';
+import 'package:eduquest/widgets/pixel/pixel_sprites.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -438,6 +439,13 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.light);
     final scaffoldCtx = tester.element(find.byType(Scaffold).first);
     expect(scaffoldCtx.pixel.canvas, PixelThemeTokens.daylight.canvas);
+    final lightIcon = tester.widget<PixelSpriteIcon>(
+      find.descendant(
+        of: find.byKey(const Key('theme_toggle_button')),
+        matching: find.byType(PixelSpriteIcon),
+      ),
+    );
+    expect(lightIcon.sprite, PixelSprite.sun);
 
     await tester.tap(find.byKey(const Key('theme_toggle_button')));
     await tester.pumpAndSettle();
@@ -445,6 +453,13 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.dark);
     final darkCtx = tester.element(find.byType(Scaffold).first);
     expect(darkCtx.pixel.canvas, PixelThemeTokens.dungeon.canvas);
+    final darkIcon = tester.widget<PixelSpriteIcon>(
+      find.descendant(
+        of: find.byKey(const Key('theme_toggle_button')),
+        matching: find.byType(PixelSpriteIcon),
+      ),
+    );
+    expect(darkIcon.sprite, PixelSprite.moon);
   });
 
   testWidgets('SFX defaults to enabled and toggles via AppBar speaker button',
