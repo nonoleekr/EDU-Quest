@@ -30,6 +30,9 @@ enum PixelSprite {
   tome,
   spark,
   upload,
+  torch,
+  chest,
+  crystal,
 }
 
 /// Renders crisp, zero-antialias 12x12 / 16x16 pixel-art sprites via
@@ -496,6 +499,51 @@ class PixelSpriteIcon extends StatelessWidget {
           '.KPKKKKKKPK.',
           '.KPPPPPPPPK.',
           '..KKKKKKKK..',
+          '............',
+        ];
+      case PixelSprite.torch:
+        return const [
+          '.....LL.....',
+          '....LGG.....',
+          '...LGOGG....',
+          '...GOOOG....',
+          '....OAO.....',
+          '...KSSSK....',
+          '...KDDDK....',
+          '....KNK.....',
+          '....KNK.....',
+          '....KNK.....',
+          '....KKK.....',
+          '............',
+        ];
+      case PixelSprite.chest:
+        return const [
+          '............',
+          '..KKKKKKKK..',
+          '.KPPPPPPPPK.',
+          'KPPGGPPGGPPK',
+          'KGGGGGGGGGGK',
+          'KPPGGLLGGPPK',
+          'KPPNNNNNNPPK',
+          'KPPNNLLNNPPK',
+          'KPPNNNNNNPPK',
+          '.KNNNNNNNNK.',
+          '..KKKKKKKK..',
+          '............',
+        ];
+      case PixelSprite.crystal:
+        return const [
+          '.....KK.....',
+          '....KCCK....',
+          '...KCCWCK...',
+          '..KCCWWCCK..',
+          '..KCCWCCBK..',
+          '.KCCCWCCBBK.',
+          '.KCCCCBBBBK.',
+          '..KCCBBBBK..',
+          '...KCBBBK...',
+          '....KBBK....',
+          '.....KK.....',
           '............',
         ];
     }

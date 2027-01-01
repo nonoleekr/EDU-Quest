@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/pixel_theme.dart';
+import 'pixel_atmosphere.dart';
 
 enum PixelBreakpoint { narrow, medium, wide }
 
@@ -47,7 +48,8 @@ class PixelResponsiveContainer extends StatelessWidget {
           ),
         );
 
-        return scrollable ? SingleChildScrollView(child: content) : content;
+        final body = scrollable ? SingleChildScrollView(child: content) : content;
+        return PixelCanvasBackdrop(child: body);
       },
     );
   }

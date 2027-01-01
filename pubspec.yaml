@@ -68,6 +68,8 @@ flutter:
   assets:
     - assets/data/questions.json
     - assets/data/party_pack.json
+    - assets/images/banner_dungeon.jpg
+    - assets/images/banner_village.jpg
 
   fonts:
     - family: Silkscreen

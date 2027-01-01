@@ -10,6 +10,7 @@ import '../providers/repository_providers.dart';
 import '../providers/selected_category_provider.dart';
 import '../services/gamification_service.dart';
 import '../theme/pixel_theme.dart';
+import '../widgets/pixel/pixel_atmosphere.dart';
 import '../widgets/pixel/pixel_badge.dart';
 import '../widgets/pixel/pixel_button.dart';
 import '../widgets/pixel/pixel_panel.dart';
@@ -107,6 +108,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 780;
+          final showInlineTree = constraints.maxWidth >= 960;
           final cols = pixelGridColumns(constraints.maxWidth);
           const gutter = 16.0;
           final tileWidth = (constraints.maxWidth - gutter * (cols - 1)) / cols;
@@ -144,10 +146,17 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                         ],
                       ),
                     ),
+                    if (showInlineTree) ...[
+                      const SizedBox(width: 12),
+                      PixelXpTreeCard(xp: profile.xp, compact: true),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 16),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     PixelBadge(
                       compact: true,
@@ -156,13 +165,13 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       leading: const PixelSpriteIcon(PixelSprite.coin, size: 16),
                       label: '${profile.xp} XP',
                     ),
-                    const SizedBox(width: 8),
                     PixelBadge(
                       compact: true,
                       color: tokens.surfaceAlt,
                       textColor: tokens.ink,
                       label: 'Lv.$level',
                     ),
+                    if (!showInlineTree) PixelXpTreeCard(xp: profile.xp, compact: true),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -271,6 +280,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const PixelSceneBanner(desktopHeight: 132, mobileHeight: 86),
+              const SizedBox(height: 16),
               if (isWide)
                 IntrinsicHeight(
                   child: Row(
