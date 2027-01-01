@@ -118,7 +118,7 @@ class _PixelButtonState extends ConsumerState<PixelButton> {
           label: widget.label,
           child: Container(
             constraints: BoxConstraints(minHeight: widget.compact ? 42 : 48),
-            decoration: _focused
+            foregroundDecoration: _focused
                 ? BoxDecoration(border: Border.all(color: tokens.gold, width: 2))
                 : null,
             child: Transform.translate(
@@ -127,6 +127,12 @@ class _PixelButtonState extends ConsumerState<PixelButton> {
                 color: _hovered && _enabled ? bg.withValues(alpha: 0.92) : effectiveBg,
                 borderColor: border,
                 shadowOffset: shadow,
+                // Reserve identical shadow space across default, pressed, and disabled states
+                // so buttons never resize or shift neighboring chips on press/focus.
+                margin: EdgeInsets.only(
+                  right: 4 - shadow.dx,
+                  bottom: 4 - shadow.dy,
+                ),
                 notch: 4,
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.compact ? 12 : 16,
