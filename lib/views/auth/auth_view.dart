@@ -11,6 +11,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
+import '../../widgets/pixel/pixel_atmosphere.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
@@ -119,8 +120,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
         ),
         actions: const [PixelHudActions(), SizedBox(width: 4)],
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
+      body: PixelCanvasBackdrop(
+        child: SafeArea(
+          child: LayoutBuilder(
           builder: (context, constraints) {
             final isWide = constraints.maxWidth >= 840;
             final formCard = _buildAuthCard(authState, isCloud, tokens);
@@ -152,6 +154,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
               ),
             );
           },
+        ),
         ),
       ),
     );
@@ -202,7 +205,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                   child: _RolePickTile(
                     title: 'Student',
                     subtitle: 'Challenger',
-                    sprite: PixelSprite.studentAvatar,
+                    sprite: PixelSprite.studentAvatarHead,
                     selected: _selectedRole == UserRole.student,
                     onTap: () => setState(() => _selectedRole = UserRole.student),
                   ),
@@ -212,7 +215,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                   child: _RolePickTile(
                     title: 'Teacher',
                     subtitle: 'Quest Maker',
-                    sprite: PixelSprite.teacherAvatar,
+                    sprite: PixelSprite.teacherAvatarHead,
                     selected: _selectedRole == UserRole.teacher,
                     onTap: () => setState(() => _selectedRole = UserRole.teacher),
                   ),
@@ -274,7 +277,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     variant: PixelButtonVariant.secondary,
                     compact: true,
                     expand: true,
-                    icon: const PixelSpriteIcon(PixelSprite.teacherAvatar, size: 16),
+                    icon: const PixelSpriteIcon(PixelSprite.teacherAvatarHead, size: 16),
                     onPressed: authState.isLoading
                         ? null
                         : () => ref.read(authProvider.notifier).signIn(
@@ -287,7 +290,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     variant: PixelButtonVariant.gold,
                     compact: true,
                     expand: true,
-                    icon: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 16),
+                    icon: const PixelSpriteIcon(PixelSprite.studentAvatarHead, size: 16),
                     onPressed: authState.isLoading
                         ? null
                         : () => ref.read(authProvider.notifier).signIn(
@@ -416,6 +419,12 @@ class _CrestCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const PixelSceneBanner(
+            desktopHeight: 72,
+            mobileHeight: 72,
+            showLocationTag: false,
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               const PixelSpriteIcon(PixelSprite.shield, size: 48),

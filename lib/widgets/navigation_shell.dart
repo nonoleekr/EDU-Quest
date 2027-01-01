@@ -544,8 +544,8 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       ),
       _NavDestination(
         label: 'Profile',
-        sprite: PixelSprite.studentAvatar,
         tileKey: Key('nav_tile_profile'),
+        sprite: PixelSprite.studentAvatarHead,
         tabIndex: 3,
       ),
     ];
@@ -643,7 +643,7 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
       ),
       _NavDestination(
         label: 'Profile',
-        sprite: PixelSprite.teacherAvatar,
+        sprite: PixelSprite.teacherAvatarHead,
         tileKey: Key('nav_tile_profile'),
         tabIndex: 2,
       ),
@@ -652,7 +652,7 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
     return _AdaptivePixelScaffold(
       title: 'EduQuest · Teacher',
       narrowTitle: 'EduQuest',
-      titleSprite: PixelSprite.teacherAvatar,
+      titleSprite: PixelSprite.teacherAvatarHead,
       destinations: destinations,
       currentIndex: _currentTabIndex,
       onSelectDestination: _handleDestination,

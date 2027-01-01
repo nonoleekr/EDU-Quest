@@ -8,6 +8,7 @@ import '../providers/quiz_providers.dart';
 import '../providers/repository_providers.dart';
 import '../services/gamification_service.dart';
 import '../theme/pixel_theme.dart';
+import '../widgets/pixel/pixel_atmosphere.dart';
 import '../widgets/pixel/pixel_badge.dart';
 import '../widgets/pixel/pixel_button.dart';
 import '../widgets/pixel/pixel_panel.dart';
@@ -154,6 +155,8 @@ class ProfileView extends ConsumerWidget {
                   '$xpIntoLevel / ${GamificationService.xpPerLevel} XP to Level ${level + 1}',
                   style: PixelTheme.displayStyle(11, color: tokens.mutedInk),
                 ),
+                const SizedBox(height: 14),
+                PixelRankCrestCard(xp: profile.xp),
               ],
             ),
           ),
@@ -186,9 +189,15 @@ class ProfileView extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 24),
-          Text(
-            'Achievement Crests',
-            style: PixelTheme.displayStyle(15, color: tokens.ink),
+          Row(
+            children: [
+              const PixelSpriteIcon(PixelSprite.chest, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'Achievement Crests',
+                style: PixelTheme.displayStyle(15, color: tokens.ink),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           LayoutBuilder(
