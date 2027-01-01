@@ -170,6 +170,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
           // Always keep `body` in the same Row slot so resizing across 840px
           // never unmounts/resets an active QuizView!
           body: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (useRail)
                 _PixelNavigationRail(
@@ -463,9 +464,16 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     }
 
     void onStartSoloPractice() {
-      if (mounted) {
+      if (!mounted) return;
+      if (_currentTabIndex != 1) {
         setState(() => _currentTabIndex = 1);
+        return;
       }
+      // Already on the Quiz tab: close the old quiz page first so a new one starts.
+      setState(() => _currentTabIndex = 0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _currentTabIndex = 1);
+      });
     }
 
     final router = GoRouter.maybeOf(context);

@@ -30,16 +30,17 @@ ProviderContainer _makeContainer({
   LocalAuthRepository? authRepo,
   LocalQuizRepository? quizRepo,
   LocalStudyGuideRepository? studyGuideRepo,
+  FakeQuestionRepository? questionRepo,
 }) {
   final auth = authRepo ?? LocalAuthRepository();
   final quiz = quizRepo ?? LocalQuizRepository(authRepository: auth);
   final guides = studyGuideRepo ?? LocalStudyGuideRepository();
-  final questionRepo = FakeQuestionRepository()..seedWith(_sampleBank());
+  final questions = questionRepo ?? (FakeQuestionRepository()..seedWith(_sampleBank()));
 
   return ProviderContainer(
     overrides: [
       isSupabaseConfiguredProvider.overrideWithValue(false),
-      questionRepositoryProvider.overrideWithValue(questionRepo),
+      questionRepositoryProvider.overrideWithValue(questions),
       attemptRepositoryProvider.overrideWithValue(FakeAttemptRepository()),
       profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
       authRepositoryProvider.overrideWithValue(auth),
@@ -313,6 +314,201 @@ void main() {
 
       expect(find.text('Forge practice Q1?'), findsOneWidget);
       expect(container.read(quizInProgressProvider), isTrue);
+    });
+
+    testWidgets(
+        'practice starts from the Forge after a finished solo quiz on the Quiz tab',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final singleQuestionRepo = FakeQuestionRepository()
+        ..seedWith([
+          Question(
+            id: 'solo-finish-1',
+            category: 'Science',
+            text: 'Quick solo question?',
+            options: const ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+            correctIndex: 0,
+            explanation: 'Right is correct.',
+          ),
+        ]);
+      final guideRepo = LocalStudyGuideRepository();
+      final container = _makeContainer(
+        questionRepo: singleQuestionRepo,
+        studyGuideRepo: guideRepo,
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const EduQuestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Demo Student'));
+      await tester.pumpAndSettle();
+
+      final student = container.read(authProvider).user!;
+      await guideRepo.saveGuide(
+        StudyGuide(
+          id: 'local-tome-after-results',
+          ownerId: student.id,
+          title: 'Post-Results Practice Deck',
+          summaryMd: 'Notes.',
+          isLocalOnly: true,
+          practiceQuestions: [
+            Question(
+              id: 'pr-res-1',
+              category: 'Science',
+              text: 'Forge practice after results Q1?',
+              options: const ['Alpha', 'Beta', 'Gamma', 'Delta'],
+              correctIndex: 0,
+              explanation: 'Alpha is right.',
+            ),
+          ],
+          createdAt: DateTime.utc(2027, 1, 1),
+          updatedAt: DateTime.utc(2027, 1, 1),
+        ),
+      );
+
+      // Finish solo quiz and stay on its results page (still on Quiz tab = 1).
+      await tester.tap(find.text('Start Quiz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Right'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish Quiz'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('You scored 1 / 1'), findsOneWidget);
+
+      // Open Forge from sidebar and start practice while already on Quiz tab.
+      await tester.tap(find.byKey(const Key('nav_tile_forge')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('forge_tab_tomes')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Practice (1 Qs)'));
+      await tester.tap(find.text('Practice (1 Qs)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Forge practice after results Q1?'), findsOneWidget);
+      expect(find.textContaining('You scored 1 / 1'), findsNothing);
+      expect(container.read(quizInProgressProvider), isTrue);
+    });
+
+    testWidgets(
+        'practice starts from the Forge while a class quiz shows Begin Quiz',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final guideRepo = LocalStudyGuideRepository();
+      final container = _makeContainer(studyGuideRepo: guideRepo);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const EduQuestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Demo Student'));
+      await tester.pumpAndSettle();
+
+      final student = container.read(authProvider).user!;
+      await guideRepo.saveGuide(
+        StudyGuide(
+          id: 'local-tome-from-briefing',
+          ownerId: student.id,
+          title: 'From-Briefing Practice Deck',
+          summaryMd: 'Notes.',
+          isLocalOnly: true,
+          practiceQuestions: [
+            Question(
+              id: 'pr-brief-1',
+              category: 'Science',
+              text: 'Forge practice from briefing Q1?',
+              options: const ['One', 'Two', 'Three', 'Four'],
+              correctIndex: 0,
+              explanation: 'One is right.',
+            ),
+          ],
+          createdAt: DateTime.utc(2027, 1, 1),
+          updatedAt: DateTime.utc(2027, 1, 1),
+        ),
+      );
+
+      // Join class quiz EDU101 and stop on its "Begin Quiz" briefing screen (Quiz tab = 1).
+      await tester.enterText(find.byType(TextField).first, 'EDU101');
+      await tester.tap(find.text('Join'));
+      await tester.pumpAndSettle();
+      expect(find.text('Begin Quiz'), findsOneWidget);
+
+      // Open Forge from sidebar and start practice while Quiz tab shows Begin Quiz.
+      await tester.tap(find.byKey(const Key('nav_tile_forge')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('forge_tab_tomes')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Practice (1 Qs)'));
+      await tester.tap(find.text('Practice (1 Qs)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Forge practice from briefing Q1?'), findsOneWidget);
+      expect(find.text('Begin Quiz'), findsNothing);
+      expect(container.read(quizInProgressProvider), isTrue);
+    });
+
+    testWidgets(
+        'at 1440x1000 pixel_navigation_rail reaches the bottom of the window for students and teachers',
+        (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final authRepo = LocalAuthRepository();
+      final quizRepo = LocalQuizRepository(authRepository: authRepo);
+      final container = _makeContainer(authRepo: authRepo, quizRepo: quizRepo);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const EduQuestApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Student at 1440x1000.
+      await tester.tap(find.text('Demo Student'));
+      await tester.pumpAndSettle();
+      final studentRail = tester.getRect(find.byKey(const Key('pixel_navigation_rail')));
+      expect(studentRail.bottom, 1000);
+
+      // Teacher at 1440x1000 (including empty My Quizzes state).
+      await container.read(authProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Demo Teacher'));
+      await tester.pumpAndSettle();
+
+      final teacherRail = tester.getRect(find.byKey(const Key('pixel_navigation_rail')));
+      expect(teacherRail.bottom, 1000);
+
+      // Delete the demo quiz so My Quizzes is empty and verify rail still stretches to 1000.
+      final teacher = container.read(authProvider).user!;
+      final existing = await quizRepo.getTeacherQuizzes(teacher.id);
+      for (final q in existing) {
+        await quizRepo.deleteQuiz(q.id);
+      }
+      container.invalidate(teacherQuizzesProvider);
+      await tester.pumpAndSettle();
+
+      final emptyTeacherRail = tester.getRect(find.byKey(const Key('pixel_navigation_rail')));
+      expect(emptyTeacherRail.bottom, 1000);
     });
 
     for (final themeMode in const [ThemeMode.light, ThemeMode.dark]) {
