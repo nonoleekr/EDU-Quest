@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../app/router.dart';
 import '../providers/auth_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../providers/profile_provider.dart';
@@ -8,6 +10,7 @@ import '../providers/quiz_providers.dart';
 import '../services/browser_leave_guard.dart';
 import '../services/chiptune_sfx_service.dart';
 import '../theme/pixel_theme.dart';
+import '../views/ai/ai_study_forge_view.dart';
 import '../views/dashboard_view.dart';
 import '../views/leaderboard_view.dart';
 import '../views/profile_view.dart';
@@ -82,11 +85,20 @@ class PixelHudActions extends ConsumerWidget {
 class _NavDestination {
   const _NavDestination({
     required this.label,
+    this.bottomLabel,
     required this.sprite,
+    this.tileKey,
+    this.tabIndex,
   });
 
   final String label;
+  final String? bottomLabel;
   final PixelSprite sprite;
+  final Key? tileKey;
+
+  /// Null when this destination triggers a pushed route (such as AI Study Forge)
+  /// instead of switching shell tabs.
+  final int? tabIndex;
 }
 
 class _AdaptivePixelScaffold extends StatelessWidget {
@@ -96,7 +108,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
     required this.titleSprite,
     required this.destinations,
     required this.currentIndex,
-    required this.onSelect,
+    required this.onSelectDestination,
     required this.body,
     this.hudActions = const [],
     this.onSignOut,
@@ -107,7 +119,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
   final PixelSprite titleSprite;
   final List<_NavDestination> destinations;
   final int currentIndex;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<_NavDestination> onSelectDestination;
   final Widget body;
   final List<Widget> hudActions;
   final VoidCallback? onSignOut;
@@ -163,7 +175,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
                 _PixelNavigationRail(
                   destinations: destinations,
                   currentIndex: currentIndex,
-                  onSelect: onSelect,
+                  onSelectDestination: onSelectDestination,
                 ),
               Expanded(child: body),
             ],
@@ -173,7 +185,7 @@ class _AdaptivePixelScaffold extends StatelessWidget {
               : _PixelBottomNavBar(
                   destinations: destinations,
                   currentIndex: currentIndex,
-                  onSelect: onSelect,
+                  onSelectDestination: onSelectDestination,
                 ),
         );
       },
@@ -185,34 +197,43 @@ class _PixelNavigationRail extends StatelessWidget {
   const _PixelNavigationRail({
     required this.destinations,
     required this.currentIndex,
-    required this.onSelect,
+    required this.onSelectDestination,
   });
+
+  static const double railWidth = 124;
+  static const double tileSize = 92;
 
   final List<_NavDestination> destinations;
   final int currentIndex;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<_NavDestination> onSelectDestination;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.pixel;
     return Container(
       key: const Key('pixel_navigation_rail'),
-      width: 124,
+      width: railWidth,
       decoration: BoxDecoration(
         color: tokens.surface,
         border: Border(right: BorderSide(color: tokens.border, width: 2)),
       ),
-      child: Column(
-        children: [
-          const SizedBox(height: 12),
-          for (var i = 0; i < destinations.length; i++)
-            _NavItemButton(
-              destination: destinations[i],
-              selected: i == currentIndex,
-              onTap: () => onSelect(i),
-              vertical: true,
-            ),
-        ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              for (final dest in destinations)
+                _NavItemButton(
+                  destination: dest,
+                  selected: dest.tabIndex != null && dest.tabIndex == currentIndex,
+                  onTap: () => onSelectDestination(dest),
+                  vertical: true,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -222,12 +243,12 @@ class _PixelBottomNavBar extends StatelessWidget {
   const _PixelBottomNavBar({
     required this.destinations,
     required this.currentIndex,
-    required this.onSelect,
+    required this.onSelectDestination,
   });
 
   final List<_NavDestination> destinations;
   final int currentIndex;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<_NavDestination> onSelectDestination;
 
   @override
   Widget build(BuildContext context) {
@@ -244,12 +265,12 @@ class _PixelBottomNavBar extends StatelessWidget {
           height: 70,
           child: Row(
             children: [
-              for (var i = 0; i < destinations.length; i++)
+              for (final dest in destinations)
                 Expanded(
                   child: _NavItemButton(
-                    destination: destinations[i],
-                    selected: i == currentIndex,
-                    onTap: () => onSelect(i),
+                    destination: dest,
+                    selected: dest.tabIndex != null && dest.tabIndex == currentIndex,
+                    onTap: () => onSelectDestination(dest),
                     vertical: false,
                   ),
                 ),
@@ -282,46 +303,101 @@ class _NavItemButton extends ConsumerWidget {
         ? Border.all(color: tokens.border, width: 2)
         : Border.all(color: Colors.transparent, width: 2);
 
-    return InkWell(
-      onTap: () {
-        ref.read(sfxServiceProvider).play(PixelSfx.tap);
-        onTap();
-      },
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        margin: vertical
-            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-            : const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-        decoration: BoxDecoration(color: bg, border: border),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            PixelSpriteIcon(
-              destination.sprite,
-              size: 20,
-              silhouette: !selected,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              destination.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: PixelTheme.displayStyle(
-                10,
-                color: selected ? tokens.ink : tokens.mutedInk,
-                weight: selected ? FontWeight.w700 : FontWeight.w400,
+    if (vertical) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: SizedBox(
+          key: destination.tileKey,
+          width: _PixelNavigationRail.tileSize,
+          height: _PixelNavigationRail.tileSize,
+          child: Material(
+            color: bg,
+            child: InkWell(
+              onTap: () {
+                ref.read(sfxServiceProvider).play(PixelSfx.tap);
+                onTap();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                decoration: BoxDecoration(border: border),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    PixelSpriteIcon(
+                      destination.sprite,
+                      size: 22,
+                      silhouette: !selected,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      destination.label,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: PixelTheme.displayStyle(
+                        9.5,
+                        color: selected ? tokens.ink : tokens.mutedInk,
+                        weight: selected ? FontWeight.w700 : FontWeight.w400,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
+        ),
+      );
+    }
+
+    final compactLabel = destination.bottomLabel ?? destination.label;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      child: Material(
+        color: bg,
+        child: InkWell(
+          key: destination.tileKey,
+          onTap: () {
+            ref.read(sfxServiceProvider).play(PixelSfx.tap);
+            onTap();
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            decoration: BoxDecoration(border: border),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                PixelSpriteIcon(
+                  destination.sprite,
+                  size: 20,
+                  silhouette: !selected,
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    compactLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: PixelTheme.displayStyle(
+                      9.5,
+                      color: selected ? tokens.ink : tokens.mutedInk,
+                      weight: selected ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Student navigation shell (Home / Join Quiz, Quiz, Rankings, Profile).
+/// Student navigation shell (Home / Join Quiz, Quiz, AI Study Forge, Rankings, Profile).
 class MainNavigationShell extends ConsumerStatefulWidget {
   const MainNavigationShell({super.key});
 
@@ -332,43 +408,87 @@ class MainNavigationShell extends ConsumerStatefulWidget {
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
   int _currentTabIndex = 0;
 
+  Future<bool> _confirmLeaveActiveQuizIfNeeded() async {
+    if (_currentTabIndex != 1 || !ref.read(quizInProgressProvider)) {
+      return true;
+    }
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Leave Quiz?',
+          style: PixelTheme.displayStyle(16, color: ctx.pixel.ink, weight: FontWeight.w700),
+        ),
+        content: Text(
+          'Your current quiz progress will not be saved.',
+          style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+        ),
+        actions: [
+          PixelButton(
+            label: 'Stay',
+            compact: true,
+            variant: PixelButtonVariant.outline,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          PixelButton(
+            label: 'Leave Quiz',
+            compact: true,
+            variant: PixelButtonVariant.danger,
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return false;
+    BrowserLeaveGuard.setEnabled(false);
+    ref.read(quizInProgressProvider.notifier).state = false;
+    ref.read(activeStudentQuizProvider.notifier).state = null;
+    ref.read(activeCustomPracticeProvider.notifier).state = null;
+    return true;
+  }
+
   Future<void> _selectTab(int nextIndex) async {
     if (nextIndex == _currentTabIndex) return;
-    if (_currentTabIndex == 1 && nextIndex != 1 && ref.read(quizInProgressProvider)) {
-      final leave = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(
-            'Leave Quiz?',
-            style: PixelTheme.displayStyle(16, color: ctx.pixel.ink, weight: FontWeight.w700),
-          ),
-          content: Text(
-            'Your current quiz progress will not be saved.',
-            style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
-          ),
-          actions: [
-            PixelButton(
-              label: 'Stay',
-              compact: true,
-              variant: PixelButtonVariant.outline,
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-            PixelButton(
-              label: 'Leave Quiz',
-              compact: true,
-              variant: PixelButtonVariant.danger,
-              onPressed: () => Navigator.pop(ctx, true),
-            ),
-          ],
+    if (!await _confirmLeaveActiveQuizIfNeeded()) return;
+    if (!mounted) return;
+    setState(() => _currentTabIndex = nextIndex);
+  }
+
+  Future<void> _openAiStudyForge() async {
+    final wasInActiveQuiz = _currentTabIndex == 1 && ref.read(quizInProgressProvider);
+    if (!await _confirmLeaveActiveQuizIfNeeded()) return;
+    if (!mounted) return;
+    if (wasInActiveQuiz) {
+      setState(() => _currentTabIndex = 0);
+    }
+
+    void onStartSoloPractice() {
+      if (mounted) {
+        setState(() => _currentTabIndex = 1);
+      }
+    }
+
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push(
+        '/ai-forge',
+        extra: AiStudyForgeRouteArgs(onStartSoloPractice: onStartSoloPractice),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AiStudyForgeView(onStartSoloPractice: onStartSoloPractice),
         ),
       );
-      if (leave != true || !mounted) return;
-      BrowserLeaveGuard.setEnabled(false);
-      ref.read(quizInProgressProvider.notifier).state = false;
-      ref.read(activeStudentQuizProvider.notifier).state = null;
-      ref.read(activeCustomPracticeProvider.notifier).state = null;
     }
-    setState(() => _currentTabIndex = nextIndex);
+  }
+
+  Future<void> _handleDestination(_NavDestination dest) async {
+    if (dest.tabIndex != null) {
+      await _selectTab(dest.tabIndex!);
+    } else {
+      await _openAiStudyForge();
+    }
   }
 
   @override
@@ -390,10 +510,36 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     ];
 
     const destinations = [
-      _NavDestination(label: 'Home', sprite: PixelSprite.compass),
-      _NavDestination(label: 'Quiz', sprite: PixelSprite.scroll),
-      _NavDestination(label: 'Rankings', sprite: PixelSprite.trophy),
-      _NavDestination(label: 'Profile', sprite: PixelSprite.studentAvatar),
+      _NavDestination(
+        label: 'Home',
+        sprite: PixelSprite.compass,
+        tileKey: Key('nav_tile_home'),
+        tabIndex: 0,
+      ),
+      _NavDestination(
+        label: 'Quiz',
+        sprite: PixelSprite.scroll,
+        tileKey: Key('nav_tile_quiz'),
+        tabIndex: 1,
+      ),
+      _NavDestination(
+        label: 'AI Study Forge',
+        bottomLabel: 'Forge',
+        sprite: PixelSprite.spark,
+        tileKey: Key('nav_tile_forge'),
+      ),
+      _NavDestination(
+        label: 'Rankings',
+        sprite: PixelSprite.trophy,
+        tileKey: Key('nav_tile_rankings'),
+        tabIndex: 2,
+      ),
+      _NavDestination(
+        label: 'Profile',
+        sprite: PixelSprite.studentAvatar,
+        tileKey: Key('nav_tile_profile'),
+        tabIndex: 3,
+      ),
     ];
 
     return _AdaptivePixelScaffold(
@@ -401,7 +547,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
       titleSprite: PixelSprite.shield,
       destinations: destinations,
       currentIndex: _currentTabIndex,
-      onSelect: _selectTab,
+      onSelectDestination: _handleDestination,
       body: appViews[_currentTabIndex],
       onSignOut: user == null
           ? null
@@ -426,7 +572,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
   }
 }
 
-/// Teacher navigation shell (My Quizzes, Student Rankings, Profile).
+/// Teacher navigation shell (My Quizzes, AI Study Forge, Student Rankings, Profile).
 class TeacherNavigationShell extends ConsumerStatefulWidget {
   const TeacherNavigationShell({super.key});
 
@@ -436,6 +582,27 @@ class TeacherNavigationShell extends ConsumerStatefulWidget {
 
 class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell> {
   int _currentTabIndex = 0;
+
+  Future<void> _openAiStudyForge() async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push('/ai-forge');
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const AiStudyForgeView()),
+      );
+    }
+    if (!mounted) return;
+    ref.invalidate(teacherQuizzesProvider);
+  }
+
+  Future<void> _handleDestination(_NavDestination dest) async {
+    if (dest.tabIndex != null) {
+      setState(() => _currentTabIndex = dest.tabIndex!);
+    } else {
+      await _openAiStudyForge();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -448,9 +615,30 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
     ];
 
     const destinations = [
-      _NavDestination(label: 'My Quizzes', sprite: PixelSprite.scroll),
-      _NavDestination(label: 'Rankings', sprite: PixelSprite.trophy),
-      _NavDestination(label: 'Profile', sprite: PixelSprite.teacherAvatar),
+      _NavDestination(
+        label: 'My Quizzes',
+        sprite: PixelSprite.scroll,
+        tileKey: Key('nav_tile_my_quizzes'),
+        tabIndex: 0,
+      ),
+      _NavDestination(
+        label: 'AI Study Forge',
+        bottomLabel: 'Forge',
+        sprite: PixelSprite.spark,
+        tileKey: Key('nav_tile_forge'),
+      ),
+      _NavDestination(
+        label: 'Rankings',
+        sprite: PixelSprite.trophy,
+        tileKey: Key('nav_tile_rankings'),
+        tabIndex: 1,
+      ),
+      _NavDestination(
+        label: 'Profile',
+        sprite: PixelSprite.teacherAvatar,
+        tileKey: Key('nav_tile_profile'),
+        tabIndex: 2,
+      ),
     ];
 
     return _AdaptivePixelScaffold(
@@ -459,7 +647,7 @@ class _TeacherNavigationShellState extends ConsumerState<TeacherNavigationShell>
       titleSprite: PixelSprite.teacherAvatar,
       destinations: destinations,
       currentIndex: _currentTabIndex,
-      onSelect: (index) => setState(() => _currentTabIndex = index),
+      onSelectDestination: _handleDestination,
       body: teacherViews[_currentTabIndex],
       onSignOut: user == null
           ? null

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../app/router.dart';
 import '../providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/quiz_providers.dart';
@@ -83,13 +82,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     ref.read(activeCustomPracticeProvider.notifier).state = null;
     ref.read(selectedCategoryProvider.notifier).state = category;
     widget.onStartQuiz();
-  }
-
-  void _openAiStudyForge() {
-    context.push(
-      '/ai-forge',
-      extra: AiStudyForgeRouteArgs(onStartSoloPractice: widget.onStartQuiz),
-    );
   }
 
   void _openDailyQuest() {
@@ -202,14 +194,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       icon: const PixelSpriteIcon(PixelSprite.trophy, size: 18),
                       expand: !isWide,
                       onPressed: _openGameNight,
-                    ),
-                    PixelButton(
-                      key: const Key('student_ai_forge_button'),
-                      label: 'AI Study Forge',
-                      variant: PixelButtonVariant.outline,
-                      icon: const PixelSpriteIcon(PixelSprite.spark, size: 18),
-                      expand: !isWide,
-                      onPressed: _openAiStudyForge,
                     ),
                     Text(
                       '10 random questions across all topics',
