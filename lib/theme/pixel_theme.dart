@@ -57,20 +57,20 @@ class PixelThemeTokens extends ThemeExtension<PixelThemeTokens> {
   );
 
   static const dungeon = PixelThemeTokens(
-    canvas: Color(0xFF181625),
-    surface: Color(0xFF252238),
-    surfaceAlt: Color(0xFF312D4A),
-    ink: Color(0xFFF2ECD8),
-    mutedInk: Color(0xFFB4ADC9),
-    border: Color(0xFF5E568A),
-    shadow: Color(0xFF0B0912),
-    primary: Color(0xFF6B7CFF),
-    onPrimary: Color(0xFF0F0D1A),
-    gold: Color(0xFFFFD147),
-    onGold: Color(0xFF181625),
-    success: Color(0xFF47C978),
-    danger: Color(0xFFFF6B6B),
-    flame: Color(0xFFFF944D),
+    canvas: Color(0xFF121212),
+    surface: Color(0xFF222222),
+    surfaceAlt: Color(0xFF2C2C2C),
+    ink: Color(0xFFE0E0E0),
+    mutedInk: Color(0xFFA0A0A0),
+    border: Color(0xFF3E3E3E),
+    shadow: Color(0xFF000000),
+    primary: Color(0xFF2673DD),
+    onPrimary: Color(0xFFFFFFFF),
+    gold: Color(0xFFD9A814),
+    onGold: Color(0xFF121212),
+    success: Color(0xFF309053),
+    danger: Color(0xFFD1434B),
+    flame: Color(0xFFE66E3E),
     isDark: true,
   );
 
@@ -208,7 +208,7 @@ class PixelTheme {
         bodySmall: bodyStyle(12, color: tokens.mutedInk),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: tokens.primary,
+        backgroundColor: tokens.isDark ? const Color(0xFF1E1E1E) : tokens.primary,
         foregroundColor: tokens.onPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
