@@ -280,7 +280,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PixelSceneBanner(desktopHeight: 132, mobileHeight: 86),
+              const PixelSceneBanner(desktopHeight: 144, mobileHeight: 72),
               const SizedBox(height: 16),
               if (isWide)
                 IntrinsicHeight(

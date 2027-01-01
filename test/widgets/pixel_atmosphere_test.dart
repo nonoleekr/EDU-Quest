@@ -100,8 +100,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Academy Meadow'), findsOneWidget);
-      final lightImg = tester.widget<Image>(find.byType(Image));
-      expect((lightImg.image as AssetImage).assetName, PixelSceneBanner.villageAsset);
+      expect(find.byKey(const Key('pixel_scene_banner_village')), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -111,8 +112,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Dungeon Hall'), findsOneWidget);
-      final darkImg = tester.widget<Image>(find.byType(Image));
-      expect((darkImg.image as AssetImage).assetName, PixelSceneBanner.dungeonAsset);
+      expect(find.byKey(const Key('pixel_scene_banner_dungeon')), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     for (final viewport in const [Size(1280, 800), Size(360, 800)]) {

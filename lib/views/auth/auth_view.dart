@@ -420,7 +420,7 @@ class _CrestCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const PixelSceneBanner(
-            desktopHeight: 92,
+            desktopHeight: 72,
             mobileHeight: 72,
             showLocationTag: false,
           ),

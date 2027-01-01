@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/gamification_service.dart';
 import '../../theme/pixel_theme.dart';
+import 'pixel_scene_banner_painter.dart';
 import 'pixel_sprites.dart';
 
 /// Subtle procedural background canvas texture:
@@ -88,19 +89,16 @@ class _PixelCanvasPatternPainter extends CustomPainter {
   }
 }
 
-/// Wide atmospheric 16-bit pixel-art scene banner that switches automatically
-/// between Dungeon Night (torchlit stone corridor) in Dark Mode and
-/// Daylight Scroll (cozy pixel village meadow) in Light Mode.
+/// Wide atmospheric 16-bit zero-mixel pixel-art scene banner that switches
+/// automatically between Dungeon Hall (torchlit stone corridor) in Dark Mode
+/// and Academy Meadow (16-bit village cottage & windmill) in Light Mode.
 class PixelSceneBanner extends StatelessWidget {
   const PixelSceneBanner({
     super.key,
-    this.desktopHeight = 132,
-    this.mobileHeight = 86,
+    this.desktopHeight = 144,
+    this.mobileHeight = 72,
     this.showLocationTag = true,
   });
-
-  static const String dungeonAsset = 'assets/images/banner_dungeon.jpg';
-  static const String villageAsset = 'assets/images/banner_village.jpg';
 
   final double desktopHeight;
   final double mobileHeight;
@@ -109,7 +107,6 @@ class PixelSceneBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.pixel;
-    final assetPath = tokens.isDark ? dungeonAsset : villageAsset;
     final locationLabel = tokens.isDark ? 'Dungeon Hall' : 'Academy Meadow';
     final locationSprite = tokens.isDark ? PixelSprite.torch : PixelSprite.compass;
 
@@ -117,13 +114,12 @@ class PixelSceneBanner extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 600;
-          final height = isWide ? desktopHeight : mobileHeight;
+          final innerHeight = isWide ? desktopHeight : mobileHeight;
 
           return Padding(
             padding: const EdgeInsets.only(right: 4, bottom: 4),
             child: Container(
               key: const Key('pixel_scene_banner'),
-              height: height,
               decoration: BoxDecoration(
                 color: tokens.surface,
                 border: Border.all(color: tokens.border, width: 2),
@@ -135,70 +131,53 @@ class PixelSceneBanner extends StatelessWidget {
                   ),
                 ],
               ),
-              child: ClipRect(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      assetPath,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                      filterQuality: FilterQuality.none,
-                      errorBuilder: (_, _, _) => Container(
-                        color: tokens.isDark
-                            ? const Color(0xFF1A1A1A)
-                            : const Color(0xFF8CC97E),
-                      ),
-                    ),
-                    // Subtle bottom scrim so location badge stays crisp without washing out the art.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 36,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: tokens.isDark ? 0.55 : 0.35),
-                            ],
+              child: SizedBox(
+                height: innerHeight,
+                child: ClipRect(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          key: Key(
+                            tokens.isDark
+                                ? 'pixel_scene_banner_dungeon'
+                                : 'pixel_scene_banner_village',
                           ),
+                          painter: PixelSceneBannerPainter(isDark: tokens.isDark),
                         ),
                       ),
-                    ),
-                    if (showLocationTag)
-                      Positioned(
-                        left: 10,
-                        bottom: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: tokens.isDark
-                                ? const Color(0xDD121212)
-                                : const Color(0xE6FFFDF5),
-                            border: Border.all(color: tokens.border, width: 1.5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              PixelSpriteIcon(locationSprite, size: 14),
-                              const SizedBox(width: 6),
-                              Text(
-                                locationLabel,
-                                style: PixelTheme.displayStyle(
-                                  10,
-                                  color: tokens.ink,
-                                  weight: FontWeight.w700,
+                      if (showLocationTag)
+                        Positioned(
+                          left: 10,
+                          bottom: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: tokens.isDark
+                                  ? const Color(0xE6121212)
+                                  : const Color(0xEBFFFDF5),
+                              border: Border.all(color: tokens.border, width: 1.5),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PixelSpriteIcon(locationSprite, size: 14),
+                                const SizedBox(width: 6),
+                                Text(
+                                  locationLabel,
+                                  style: PixelTheme.displayStyle(
+                                    10,
+                                    color: tokens.ink,
+                                    weight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
