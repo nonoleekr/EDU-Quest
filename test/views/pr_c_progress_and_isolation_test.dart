@@ -85,6 +85,8 @@ void main() {
       // Lock Stage 1 answer.
       await tester.tap(find.byKey(const Key('daily_option_0')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('daily_submit_button')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('daily_next_button')), findsOneWidget);
 
       // Tap back -> in-app exit dialog appears with required warning text.
@@ -116,6 +118,9 @@ void main() {
       for (var s = 2; s < 5; s++) {
         await tester.ensureVisible(find.byKey(const Key('daily_option_0')));
         await tester.tap(find.byKey(const Key('daily_option_0')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('daily_submit_button')));
+        await tester.tap(find.byKey(const Key('daily_submit_button')));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.byKey(const Key('daily_next_button')));
         await tester.tap(find.byKey(const Key('daily_next_button')));

@@ -240,13 +240,28 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       final limitMs = dq.timeLimitSec * 1000;
       final elapsedMs = _nowUtc().difference(savedProgress.stageStartedAt).inMilliseconds;
       if (elapsedMs >= limitMs) {
+        final savedSelected = _selectedAnswers[_stageIndex];
         _elapsedQuestionMs = limitMs;
         _secondsLeft = 0;
-        _selectedAnswers[_stageIndex] = null;
         _perQuestionMs[_stageIndex] = limitMs;
-        _liveTiles[_stageIndex] = DailyTile.skipped;
-        _lastStagePoints = 0;
         _stageLocked = true;
+        if (quest.isCloud) {
+          _liveTiles[_stageIndex] = savedSelected == null ? DailyTile.skipped : null;
+          _lastStagePoints = 0;
+        } else {
+          final isCorrect = savedSelected != null && dq.question.isCorrect(savedSelected);
+          final outcome = DailyQuestService.scoreAnswer(
+            isCorrect: isCorrect,
+            isSkipped: savedSelected == null,
+            elapsedMs: limitMs,
+            stage: dq.stage,
+            timeLimitSecOverride: dq.timeLimitSec,
+            multiplierOverride: dq.multiplier,
+          );
+          _liveTiles[_stageIndex] = outcome.tile;
+          _lastStagePoints = outcome.points;
+          _runningScore += outcome.points;
+        }
         _persistCurrentProgress();
       } else {
         final clampedElapsed = elapsedMs < 0 ? 0 : elapsedMs;
@@ -306,11 +321,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
           : math.min(limitMs, _elapsedQuestionMs + 250);
       if (nextElapsed >= limitMs) {
         timer.cancel();
-        setState(() {
-          _elapsedQuestionMs = limitMs;
-          _secondsLeft = 0;
-        });
-        _lockAnswer(null);
+        _lockStage(timedOut: true);
       } else {
         setState(() {
           _elapsedQuestionMs = nextElapsed;
@@ -320,15 +331,74 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     });
   }
 
-  void _lockAnswer(int? optionIndex) {
+  bool _isStageTimedOut(DailyQuestQuestion dq, int stageIndex) {
+    if (!_stageLocked) return false;
+    final limitMs = dq.timeLimitSec * 1000;
+    final recordedMs =
+        stageIndex >= 0 && stageIndex < _perQuestionMs.length ? _perQuestionMs[stageIndex] : 0;
+    return recordedMs >= limitMs;
+  }
+
+  void _selectAnswer(int optionIndex) {
     final quest = _quest;
-    if (quest == null || _stageLocked || _result != null || _awaitingStart) return;
+    if (quest == null || _stageLocked || _submitting || _result != null || _awaitingStart) {
+      return;
+    }
+    if (_selectedAnswers[_stageIndex] == optionIndex) return;
+    HapticFeedback.selectionClick();
+    ref.read(sfxServiceProvider).play(PixelSfx.tap);
+    setState(() {
+      _selectedAnswers[_stageIndex] = optionIndex;
+    });
+    _persistCurrentProgress();
+  }
+
+  void _submitSelectedAnswer() {
+    final quest = _quest;
+    if (quest == null || _stageLocked || _submitting || _result != null || _awaitingStart) {
+      return;
+    }
+    final selected = _selectedAnswers[_stageIndex];
+    if (selected == null) return;
+
+    final dq = quest.questions[_stageIndex];
+    final limitMs = dq.timeLimitSec * 1000;
+    final startedAt = _stageStartedAt;
+    final measuredMs = startedAt != null
+        ? math.min(
+            limitMs,
+            math.max(_elapsedQuestionMs, _nowUtc().difference(startedAt).inMilliseconds),
+          )
+        : math.min(limitMs, _elapsedQuestionMs);
+
+    if (measuredMs >= limitMs) {
+      _lockStage(timedOut: true);
+    } else {
+      _lockStage(timedOut: false, measuredMs: measuredMs);
+    }
+  }
+
+  void _lockStage({required bool timedOut, int? measuredMs}) {
+    final quest = _quest;
+    if (quest == null || _stageLocked || _submitting || _result != null || _awaitingStart) {
+      return;
+    }
     _questionTimer?.cancel();
 
     final dq = quest.questions[_stageIndex];
-    final qMs = _elapsedQuestionMs.clamp(0, dq.timeLimitSec * 1000);
-    _selectedAnswers[_stageIndex] = optionIndex;
+    final limitMs = dq.timeLimitSec * 1000;
+    final selected = _selectedAnswers[_stageIndex];
+    final int qMs = timedOut
+        ? limitMs
+        : math.min(math.max(0, limitMs - 1), math.max(0, measuredMs ?? _elapsedQuestionMs));
+
     _perQuestionMs[_stageIndex] = qMs;
+    if (timedOut) {
+      _elapsedQuestionMs = limitMs;
+      _secondsLeft = 0;
+    } else {
+      _elapsedQuestionMs = qMs;
+    }
 
     HapticFeedback.lightImpact();
 
@@ -338,16 +408,20 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       setState(() {
         _stageLocked = true;
         _lastStagePoints = 0;
-        _liveTiles[_stageIndex] = optionIndex == null ? DailyTile.skipped : null;
+        _liveTiles[_stageIndex] = selected == null ? DailyTile.skipped : null;
       });
       _persistCurrentProgress();
+
+      if (!timedOut) {
+        unawaited(_nextStageOrFinish());
+      }
       return;
     }
 
-    final isCorrect = optionIndex != null && dq.question.isCorrect(optionIndex);
+    final isCorrect = selected != null && dq.question.isCorrect(selected);
     final outcome = DailyQuestService.scoreAnswer(
       isCorrect: isCorrect,
-      isSkipped: optionIndex == null,
+      isSkipped: selected == null,
       elapsedMs: qMs,
       stage: dq.stage,
       timeLimitSecOverride: dq.timeLimitSec,
@@ -369,7 +443,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
 
   Future<void> _nextStageOrFinish() async {
     final quest = _quest;
-    if (quest == null) return;
+    if (quest == null || _submitting || _result != null) return;
 
     if (_stageIndex < quest.questions.length - 1) {
       setState(() {
@@ -743,7 +817,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
               shadowOffset: Offset.zero,
               padding: const EdgeInsets.all(12),
               child: Text(
-                'Five escalating stages ending with a 2x Boss Question. The timer starts when you click Start Daily Quest, and your progress is saved if you step away.',
+                'Five escalating stages ending with a 2x Boss Question. You can change your answer until you press Submit — the timer keeps running and answering faster earns more points. If time runs out, your selected answer is counted with no speed bonus. Progress is saved if you step away.',
                 style: PixelTheme.bodyStyle(13, color: tokens.ink, height: 1.45),
               ),
             ),
@@ -792,12 +866,14 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
 
+    final timedOut = _isStageTimedOut(dq, _stageIndex);
+
     return OptionKeyboardShortcuts(
       enabled: !_stageLocked && !_submitting && _result == null,
       optionCount: order.length,
       onSelectDisplayIndex: (displayIdx) {
         if (displayIdx >= 0 && displayIdx < order.length) {
-          _lockAnswer(order[displayIdx]);
+          _selectAnswer(order[displayIdx]);
         }
       },
       child: PixelResponsiveContainer(
@@ -948,9 +1024,22 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
             ),
             const SizedBox(height: 10),
           ],
+          if (!_stageLocked) ...[
+            const SizedBox(height: 12),
+            PixelButton(
+              key: const Key('daily_submit_button'),
+              label: quest.isCloud && _stageIndex == quest.questions.length - 1
+                  ? 'Finish Daily Quest'
+                  : 'Submit Answer',
+              variant: PixelButtonVariant.gold,
+              expand: true,
+              onPressed: selected == null || _submitting ? null : _submitSelectedAnswer,
+            ),
+          ],
           if (_stageLocked) ...[
             if (!quest.isCloud)
               PixelPanel(
+                key: timedOut ? const Key('daily_time_up_banner') : null,
                 color: tokens.surfaceAlt,
                 shadowOffset: const Offset(2, 2),
                 padding: const EdgeInsets.all(12),
@@ -960,11 +1049,17 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
                     Row(
                       children: [
                         Text(
-                          _lastStagePoints > 0
-                              ? (isBoss
-                                  ? 'BOSS 2X! +$_lastStagePoints PTS'
-                                  : '+$_lastStagePoints PTS')
-                              : (selected == null ? 'TIME UP · 0 PTS' : 'NOT QUITE · 0 PTS'),
+                          timedOut
+                              ? (_lastStagePoints > 0
+                                  ? (isBoss
+                                      ? 'TIME UP · BOSS 2X! +$_lastStagePoints PTS'
+                                      : 'TIME UP · +$_lastStagePoints PTS')
+                                  : 'TIME UP · 0 PTS')
+                              : (_lastStagePoints > 0
+                                  ? (isBoss
+                                      ? 'BOSS 2X! +$_lastStagePoints PTS'
+                                      : '+$_lastStagePoints PTS')
+                                  : 'NOT QUITE · 0 PTS'),
                           style: PixelTheme.displayStyle(
                             12,
                             color: _lastStagePoints > 0 ? tokens.success : tokens.danger,
@@ -986,6 +1081,31 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
                     ],
                   ],
                 ),
+              )
+            else if (timedOut)
+              PixelPanel(
+                key: const Key('daily_time_up_banner'),
+                color: tokens.surfaceAlt,
+                borderColor: selected != null ? tokens.primary : tokens.danger,
+                shadowOffset: const Offset(2, 2),
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const PixelSpriteIcon(PixelSprite.hourglass, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        selected != null
+                            ? 'TIME UP · ANSWER SAVED'
+                            : 'TIME UP · NO ANSWER',
+                        style: PixelTheme.displayStyle(
+                          12,
+                          color: selected != null ? tokens.ink : tokens.danger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             const SizedBox(height: 12),
             PixelButton(
@@ -995,7 +1115,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
                   : 'Next Stage',
               variant: PixelButtonVariant.gold,
               expand: true,
-              onPressed: _nextStageOrFinish,
+              onPressed: _submitting ? null : _nextStageOrFinish,
             ),
           ],
         ],
@@ -1043,7 +1163,7 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
       backgroundColor: bgColor,
       borderColor: borderColor,
       trailing: trailing,
-      onTap: _stageLocked ? null : () => _lockAnswer(origIdx),
+      onTap: _stageLocked ? null : () => _selectAnswer(origIdx),
     );
   }
 

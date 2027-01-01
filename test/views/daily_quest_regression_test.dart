@@ -50,6 +50,7 @@ void main() {
     await t.pumpWidget(app(c, const DailyQuestView())); await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('daily_start_button'))); await t.pump();
     await t.tap(find.byKey(const Key('daily_option_0'))); await t.pump();
+    await t.tap(find.byKey(const Key('daily_submit_button'))); await t.pump();
     await t.pumpWidget(app(c, const Text('home'))); await t.pump();
     await t.pumpWidget(app(c, const DailyQuestView())); await t.pumpAndSettle();
 
