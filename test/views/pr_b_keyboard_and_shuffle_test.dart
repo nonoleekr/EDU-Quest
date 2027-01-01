@@ -133,8 +133,12 @@ void main() {
       await tester.tap(find.byKey(const Key('daily_start_button')));
       await tester.pumpAndSettle();
 
-      // Press B -> locks display position 1 (`daily_option_1`).
+      // Press B -> selects display position 1 (`daily_option_1`), then Submit locks it.
       await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<PixelOptionTile>(find.byKey(const Key('daily_option_1'))).selected, isTrue);
+      await tester.tap(find.byKey(const Key('daily_submit_button')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('daily_next_button')), findsOneWidget);

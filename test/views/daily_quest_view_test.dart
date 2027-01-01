@@ -110,6 +110,10 @@ void main() {
       await tester.tap(find.text('Right Answer'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('daily_submit_button')));
+      await tester.tap(find.byKey(const Key('daily_submit_button')));
+      await tester.pumpAndSettle();
+
       await tester.ensureVisible(find.byKey(const Key('daily_next_button')));
       await tester.tap(find.byKey(const Key('daily_next_button')));
       await tester.pumpAndSettle();
