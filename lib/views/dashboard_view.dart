@@ -108,7 +108,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 780;
-          final showInlineTree = constraints.maxWidth >= 960;
+          final showInlineRank = constraints.maxWidth >= 960;
           final cols = pixelGridColumns(constraints.maxWidth);
           const gutter = 16.0;
           final tileWidth = (constraints.maxWidth - gutter * (cols - 1)) / cols;
@@ -127,7 +127,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                         color: tokens.surfaceAlt,
                         border: Border.all(color: tokens.border, width: 2),
                       ),
-                      child: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 36),
+                      child: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 42),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -146,9 +146,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                         ],
                       ),
                     ),
-                    if (showInlineTree) ...[
+                    if (showInlineRank) ...[
                       const SizedBox(width: 12),
-                      PixelXpTreeCard(xp: profile.xp, compact: true),
+                      PixelRankCrestCard(xp: profile.xp, compact: true),
                     ],
                   ],
                 ),
@@ -171,7 +171,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       textColor: tokens.ink,
                       label: 'Lv.$level',
                     ),
-                    if (!showInlineTree) PixelXpTreeCard(xp: profile.xp, compact: true),
+                    if (!showInlineRank) PixelRankCrestCard(xp: profile.xp, compact: true),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -184,7 +184,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                   children: [
                     PixelButton(
                       label: 'Start Quiz',
-                      icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
+                      icon: const PixelSpriteIcon(PixelSprite.pencilSword, size: 18),
                       expand: !isWide,
                       onPressed: () => _startSoloQuiz(),
                     ),

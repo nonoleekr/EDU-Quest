@@ -81,7 +81,7 @@ class QuizAnalyticsView extends ConsumerWidget {
                       child: _KpiTile(
                         label: 'Submissions',
                         value: '${attempts.length}',
-                        sprite: PixelSprite.studentAvatar,
+                        sprite: PixelSprite.studentAvatarHead,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -140,7 +140,7 @@ class QuizAnalyticsView extends ConsumerWidget {
                               color: tokens.surfaceAlt,
                               border: Border.all(color: tokens.border, width: 2),
                             ),
-                            child: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 22),
+                            child: const PixelSpriteIcon(PixelSprite.studentAvatarHead, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

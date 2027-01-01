@@ -205,7 +205,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                   child: _RolePickTile(
                     title: 'Student',
                     subtitle: 'Challenger',
-                    sprite: PixelSprite.studentAvatar,
+                    sprite: PixelSprite.studentAvatarHead,
                     selected: _selectedRole == UserRole.student,
                     onTap: () => setState(() => _selectedRole = UserRole.student),
                   ),
@@ -215,7 +215,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                   child: _RolePickTile(
                     title: 'Teacher',
                     subtitle: 'Quest Maker',
-                    sprite: PixelSprite.teacherAvatar,
+                    sprite: PixelSprite.teacherAvatarHead,
                     selected: _selectedRole == UserRole.teacher,
                     onTap: () => setState(() => _selectedRole = UserRole.teacher),
                   ),
@@ -277,7 +277,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     variant: PixelButtonVariant.secondary,
                     compact: true,
                     expand: true,
-                    icon: const PixelSpriteIcon(PixelSprite.teacherAvatar, size: 16),
+                    icon: const PixelSpriteIcon(PixelSprite.teacherAvatarHead, size: 16),
                     onPressed: authState.isLoading
                         ? null
                         : () => ref.read(authProvider.notifier).signIn(
@@ -290,7 +290,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     variant: PixelButtonVariant.gold,
                     compact: true,
                     expand: true,
-                    icon: const PixelSpriteIcon(PixelSprite.studentAvatar, size: 16),
+                    icon: const PixelSpriteIcon(PixelSprite.studentAvatarHead, size: 16),
                     onPressed: authState.isLoading
                         ? null
                         : () => ref.read(authProvider.notifier).signIn(

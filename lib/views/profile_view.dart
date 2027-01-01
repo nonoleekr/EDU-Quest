@@ -156,7 +156,7 @@ class ProfileView extends ConsumerWidget {
                   style: PixelTheme.displayStyle(11, color: tokens.mutedInk),
                 ),
                 const SizedBox(height: 14),
-                PixelXpTreeCard(xp: profile.xp),
+                PixelRankCrestCard(xp: profile.xp),
               ],
             ),
           ),

@@ -209,10 +209,10 @@ class PixelSceneBanner extends StatelessWidget {
   }
 }
 
-/// 5-stage procedural 16-bit pixel XP Tree (Sprout -> Sapling -> Young Oak ->
-/// Great Oak -> Golden Oak) driven by the learner's current level.
-class PixelXpTreeCard extends StatelessWidget {
-  const PixelXpTreeCard({
+/// 5-tier gamer Rank Crest card (Bronze -> Silver -> Gold -> Diamond -> Challenger)
+/// rendered as mathematically symmetric 15x15 pixel-art emblems driven by level.
+class PixelRankCrestCard extends StatelessWidget {
+  const PixelRankCrestCard({
     super.key,
     required this.xp,
     this.compact = false,
@@ -221,27 +221,27 @@ class PixelXpTreeCard extends StatelessWidget {
   final int xp;
   final bool compact;
 
-  static int stageForXp(int xp) => GamificationService.levelForXp(xp).clamp(1, 5);
+  static int tierForXp(int xp) => GamificationService.levelForXp(xp).clamp(1, 5);
 
-  static String labelForStage(int stage) => switch (stage) {
-        1 => 'Sprout',
-        2 => 'Sapling',
-        3 => 'Young Oak',
-        4 => 'Great Oak',
-        _ => 'Golden Oak',
+  static String labelForTier(int tier) => switch (tier) {
+        1 => 'Bronze',
+        2 => 'Silver',
+        3 => 'Gold',
+        4 => 'Diamond',
+        _ => 'Challenger',
       };
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.pixel;
-    final stage = stageForXp(xp);
-    final stageLabel = labelForStage(stage);
-    final treeSize = compact ? 44.0 : 56.0;
+    final tier = tierForXp(xp);
+    final tierLabel = labelForTier(tier);
+    final crestSize = compact ? 44.0 : 56.0;
 
     return Semantics(
-      label: 'XP Tree, Stage $stage of 5, $stageLabel',
+      label: 'Rank Crest, $tierLabel, Tier $tier of 5',
       child: Container(
-        key: const Key('pixel_xp_tree_card'),
+        key: const Key('pixel_rank_crest_card'),
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 10 : 14,
           vertical: compact ? 8 : 10,
@@ -254,15 +254,15 @@ class PixelXpTreeCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: treeSize,
-              height: treeSize,
+              width: crestSize,
+              height: crestSize,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: tokens.isDark ? const Color(0xFF171717) : const Color(0xFFE7F2DB),
+                color: tokens.isDark ? const Color(0xFF171717) : tokens.surface,
                 border: Border.all(color: tokens.border, width: 1.5),
               ),
               child: CustomPaint(
-                painter: _PixelXpTreePainter(stage: stage, isDark: tokens.isDark),
+                painter: _PixelRankCrestPainter(tier: tier),
               ),
             ),
             const SizedBox(width: 10),
@@ -271,12 +271,12 @@ class PixelXpTreeCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'XP TREE',
+                  'RANK',
                   style: PixelTheme.displayStyle(9, color: tokens.mutedInk),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  stageLabel,
+                  tierLabel,
                   style: PixelTheme.displayStyle(
                     compact ? 11 : 12,
                     color: tokens.ink,
@@ -285,7 +285,7 @@ class PixelXpTreeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Stage $stage/5',
+                  'Tier $tier/5',
                   style: PixelTheme.bodyStyle(11, color: tokens.mutedInk),
                 ),
               ],
@@ -297,136 +297,130 @@ class PixelXpTreeCard extends StatelessWidget {
   }
 }
 
-class _PixelXpTreePainter extends CustomPainter {
-  const _PixelXpTreePainter({
-    required this.stage,
-    required this.isDark,
-  });
+class _PixelRankCrestPainter extends CustomPainter {
+  const _PixelRankCrestPainter({required this.tier});
 
-  final int stage;
-  final bool isDark;
+  final int tier;
 
   static const Map<String, Color> _palette = {
-    'O': Color(0xFF1E2918), // crisp dark green-brown outline
-    'D': Color(0xFF2D6A35), // deep leaf green
-    'G': Color(0xFF499E46), // mid leaf green
-    'L': Color(0xFF82D15A), // sunlit highlight leaf
-    'T': Color(0xFF7B4B2A), // trunk brown
-    'B': Color(0xFF543018), // dark bark shadow
-    'S': Color(0xFF8A623C), // soil mound
-    'M': Color(0xFF5A8F3D), // grass base
-    'F': Color(0xFFE05246), // red fruit
-    'Y': Color(0xFFFFD147), // golden fruit / blossom
+    'K': Color(0xFF1B1926), // dark outline
+    'W': Color(0xFFFFFDF5), // highlight white
+    'S': Color(0xFFD0D8E8), // silver
+    'D': Color(0xFF7A859E), // silver shadow
+    'B': Color(0xFF2673DD), // cobalt
+    'G': Color(0xFFF2B705), // gold
+    'L': Color(0xFFFFEA61), // sunlit gold
+    'A': Color(0xFFC67B3A), // bronze mid
+    'O': Color(0xFFE8A86B), // bronze light
+    'N': Color(0xFF7A441E), // bronze dark
+    'C': Color(0xFF4CD4FF), // diamond cyan
+    'Q': Color(0xFFB8F2FF), // diamond sparkle
+    'R': Color(0xFFE04F5F), // ruby gem
   };
 
-  static List<String> _gridForStage(int stage) {
-    switch (stage) {
+  static List<String> _gridForTier(int tier) {
+    switch (tier) {
       case 1:
-        // Stage 1: Sprout
+        // Lv.1 Bronze (15x15 symmetric)
         return const [
-          '................',
-          '................',
-          '................',
-          '................',
-          '................',
-          '................',
-          '................',
-          '................',
-          '.....OO..OO.....',
-          '....OLGOOGLO....',
-          '.....OOGGOO.....',
-          '.......OO.......',
-          '......OGGO......',
-          '.....OSSSSO.....',
-          '...OOMMMMMMOO...',
-          '................',
+          '...............',
+          '....KKKKKKK....',
+          '..KKOOOOOOOKK..',
+          '.KOAAAAAAAAAOK.',
+          '.KOAAOOOOOAAOK.',
+          '.KOAONNNNNOAOK.',
+          '.KOAONOOONOANK.',
+          '.KOAONNNNNAANK.',
+          '..KOAAAAAAANK..',
+          '..KOAAAAAANNK..',
+          '...KOAAAANNK...',
+          '....KOAANNK....',
+          '.....KOANK.....',
+          '......KKK......',
+          '.......K.......',
         ];
       case 2:
-        // Stage 2: Sapling
+        // Lv.2 Silver (15x15 symmetric)
         return const [
-          '................',
-          '................',
-          '................',
-          '................',
-          '......OOOO......',
-          '....OOLGGLOO....',
-          '...OLGGGGGDLO...',
-          '...OGGGGGGGDO...',
-          '....ODGGGGDO....',
-          '.....OODDOO.....',
-          '......OTBO......',
-          '......OTBO......',
-          '.....OOTBOO.....',
-          '....OSSSSSSO....',
-          '..OOMMMMMMMMOO..',
-          '................',
+          '.......K.......',
+          '.....KKWKK.....',
+          '..KKKSSWSSKKK..',
+          '.KWSSSSSSSSSDK.',
+          '..KKSSWWWSSKK..',
+          '...KSSWDWSSK...',
+          '...KSSWDWSSK...',
+          '...KSSWSWSSK...',
+          '...KSSSDDSSK...',
+          '....KSSSDDK....',
+          '....KSSSDDK....',
+          '.....KSSDK.....',
+          '......KDK......',
+          '.......K.......',
+          '...............',
         ];
       case 3:
-        // Stage 3: Young Oak
+        // Lv.3 Gold (15x15 symmetric)
         return const [
-          '................',
-          '................',
-          '.....OOOOOO.....',
-          '...OOLGGGGLOO...',
-          '..OLGGGGGGLGGO..',
-          '..OGGGGGGGGGDO..',
-          '..OGGGGDGGGGDO..',
-          '...ODGGGGGGDO...',
-          '....OODDDDOO....',
-          '......OTBO......',
-          '......OTBO......',
-          '......OTBO......',
-          '.....OOTBBO.....',
-          '....OSSSSSSO....',
-          '..OOMMMMMMMMOO..',
-          '................',
+          '...K...K...K...',
+          '...KLKLLLKLK...',
+          '..KKKLLLLLKKK..',
+          '.KLGGGGGGGGGGK.',
+          '..KKGGLLLGGKK..',
+          '...KGGLLLGGK...',
+          '...KGGLRLGGK...',
+          '...KGGLRLGGK...',
+          '...KGGGGGGGK...',
+          '....KGGGGAK....',
+          '....KGGGGAK....',
+          '.....KGGAK.....',
+          '......KAK......',
+          '.......K.......',
+          '...............',
         ];
       case 4:
-        // Stage 4: Great Oak
+        // Lv.4 Diamond (15x15 symmetric)
         return const [
-          '................',
-          '....OOOOOOOO....',
-          '..OOLGGGGGGGOO..',
-          '.OLGGGLGGGGGGDO.',
-          '.OGGGGGGGGGGGDO.',
-          'OLGGGGGGGGGGGDGO',
-          'OGGGGGDGGGGGGGDO',
-          '.ODGGGGGGGGGGDO.',
-          '..OODDDDDDDDOO..',
-          '.....OOTBBO.....',
-          '......OTBO......',
-          '......OTBO......',
-          '.....OOTBBO.....',
-          '...OOBSSSSBOO...',
-          '.OOMMMMMMMMMMOO.',
-          '................',
+          '.......K.......',
+          '......KQK......',
+          '..KK.KQCQK.KK..',
+          '.KQQKKCCCKKQQK.',
+          '..KKQCCWCCQKK..',
+          '...KCCWWWCCK...',
+          '..KCCCQWQCCCK..',
+          '..KCCCCWCCCCK..',
+          '...KCCBBBCCK...',
+          '....KCCBCCK....',
+          '.....KCBCK.....',
+          '......KBK......',
+          '.......K.......',
+          '...............',
+          '...............',
         ];
       default:
-        // Stage 5: Golden Oak (fruit & blossoms)
+        // Lv.5+ Challenger (15x15 symmetric)
         return const [
-          '....OOOOOOOO....',
-          '..OOLGGYGGGGOO..',
-          '.OLGGGLGGGGGGDO.',
-          '.OGGYGGGGGFGGDO.',
-          'OLGGGGGGYGGGGDGO',
-          'OGGGFGGGGGGGGYDO',
-          'OGGGGGDGGGFGGGDO',
-          '.ODGGYGGGGGGYDO.',
-          '..OODDDDDDDDOO..',
-          '.....OOTBBO.....',
-          '......OTBO......',
-          '......OTBO......',
-          '.....OOTBBO.....',
-          '...OOBSSSSBOO...',
-          '.OOMMMMMMMMMMOO.',
-          '................',
+          '.K.....K.....K.',
+          'KLK...KLK...KLK',
+          'KLLKKKLLLKKKLLK',
+          'KGGKLLQQQLLKGGK',
+          '.KKGLQCCCQLGKK.',
+          '..KGLCCWCCLGK..',
+          '.KKGLCWWWCLGKK.',
+          'KGGGLCCWCCLGGGK',
+          '.KKGGCCBCCGGKK.',
+          '...KGGCBCGGK...',
+          '....KGGCGGK....',
+          '.....KGGGK.....',
+          '......KGK......',
+          '.......K.......',
+          '...............',
         ];
     }
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final grid = _gridForStage(stage);
+    final grid = _gridForTier(tier);
     final rows = grid.length;
     final cols = grid.first.length;
     final cellW = size.width / cols;
@@ -450,7 +444,7 @@ class _PixelXpTreePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PixelXpTreePainter oldDelegate) {
-    return oldDelegate.stage != stage || oldDelegate.isDark != isDark;
+  bool shouldRepaint(covariant _PixelRankCrestPainter oldDelegate) {
+    return oldDelegate.tier != tier;
   }
 }

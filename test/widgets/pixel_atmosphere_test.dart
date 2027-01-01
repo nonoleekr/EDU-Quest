@@ -6,6 +6,7 @@ import 'package:eduquest/providers/preferences_provider.dart';
 import 'package:eduquest/providers/repository_providers.dart';
 import 'package:eduquest/theme/pixel_theme.dart';
 import 'package:eduquest/widgets/pixel/pixel_atmosphere.dart';
+import 'package:eduquest/widgets/pixel/pixel_sprites.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,13 +27,13 @@ List<Question> _bank() => [
 
 void main() {
   group('PixelAtmosphere (Dungeon & Village pass)', () {
-    testWidgets('PixelXpTreeCard progresses across all 5 growth stages', (tester) async {
+    testWidgets('PixelRankCrestCard progresses across all 5 gamer rank tiers', (tester) async {
       const cases = [
-        (xp: 0, stage: 1, label: 'Sprout'),
-        (xp: 100, stage: 2, label: 'Sapling'),
-        (xp: 250, stage: 3, label: 'Young Oak'),
-        (xp: 350, stage: 4, label: 'Great Oak'),
-        (xp: 900, stage: 5, label: 'Golden Oak'),
+        (xp: 0, tier: 1, label: 'Bronze'),
+        (xp: 100, tier: 2, label: 'Silver'),
+        (xp: 200, tier: 3, label: 'Gold'),
+        (xp: 300, tier: 4, label: 'Diamond'),
+        (xp: 450, tier: 5, label: 'Challenger'),
       ];
 
       for (final c in cases) {
@@ -40,14 +41,51 @@ void main() {
           MaterialApp(
             theme: PixelTheme.light(),
             home: Scaffold(
-              body: Center(child: PixelXpTreeCard(xp: c.xp)),
+              body: Center(child: PixelRankCrestCard(xp: c.xp)),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const Key('pixel_rank_crest_card')), findsOneWidget);
+        expect(find.text('RANK'), findsOneWidget);
         expect(find.text(c.label), findsOneWidget);
-        expect(find.text('Stage ${c.stage}/5'), findsOneWidget);
+        expect(find.text('Tier ${c.tier}/5'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('New character, head icon, weapon and prop sprites render cleanly in light & dark',
+        (tester) async {
+      const sprites = [
+        PixelSprite.studentAvatar,
+        PixelSprite.studentAvatarHead,
+        PixelSprite.teacherAvatar,
+        PixelSprite.teacherAvatarHead,
+        PixelSprite.pencilSword,
+        PixelSprite.eraserShield,
+        PixelSprite.torch,
+        PixelSprite.chest,
+        PixelSprite.crystal,
+      ];
+
+      for (final theme in [PixelTheme.light(), PixelTheme.dark()]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in sprites) PixelSpriteIcon(s, size: 32),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(PixelSpriteIcon), findsNWidgets(sprites.length));
         expect(tester.takeException(), isNull);
       }
     });
@@ -80,7 +118,7 @@ void main() {
     for (final viewport in const [Size(1280, 800), Size(360, 800)]) {
       for (final themeMode in const [ThemeMode.light, ThemeMode.dark]) {
         testWidgets(
-            'Student dashboard renders banner and XP tree cleanly at ${viewport.width.toInt()}x${viewport.height.toInt()} (${themeMode.name})',
+            'Student dashboard renders banner and rank crest cleanly at ${viewport.width.toInt()}x${viewport.height.toInt()} (${themeMode.name})',
             (tester) async {
           tester.view.physicalSize = viewport;
           tester.view.devicePixelRatio = 1.0;
@@ -115,7 +153,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byKey(const Key('pixel_scene_banner')), findsOneWidget);
-          expect(find.byKey(const Key('pixel_xp_tree_card')), findsOneWidget);
+          expect(find.byKey(const Key('pixel_rank_crest_card')), findsOneWidget);
           expect(find.text('Start Quiz'), findsOneWidget);
           expect(find.text('Join'), findsOneWidget);
           expect(tester.takeException(), isNull);

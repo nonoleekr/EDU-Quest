@@ -60,7 +60,7 @@ const List<String> partyAvatarIds = [
 PixelSprite spriteForAvatarId(String avatarId) {
   switch (avatarId) {
     case 'teacherAvatar':
-      return PixelSprite.teacherAvatar;
+      return PixelSprite.teacherAvatarHead;
     case 'crown':
       return PixelSprite.crown;
     case 'flame':
@@ -71,7 +71,7 @@ PixelSprite spriteForAvatarId(String avatarId) {
       return PixelSprite.trophy;
     case 'studentAvatar':
     default:
-      return PixelSprite.studentAvatar;
+      return PixelSprite.studentAvatarHead;
   }
 }
 

@@ -26,13 +26,17 @@ enum PixelSprite {
   check,
   cross,
   studentAvatar,
+  studentAvatarHead,
   teacherAvatar,
+  teacherAvatarHead,
   tome,
   spark,
   upload,
   torch,
   chest,
   crystal,
+  pencilSword,
+  eraserShield,
 }
 
 /// Renders crisp, zero-antialias 12x12 / 16x16 pixel-art sprites via
@@ -70,20 +74,24 @@ class PixelSpriteIcon extends StatelessWidget {
   }
 
   Map<String, Color> _paletteFor(PixelThemeTokens t) => {
-        'K': t.ink, // dark outline / ink
+        'K': t.ink, // theme-reactive outline / ink
+        'X': const Color(0xFF1B1926), // fixed dark charcoal ink for character & item sprites
         'W': const Color(0xFFFFFDF5), // pure highlight white
         'G': t.gold, // gold
         'Y': const Color(0xFFFFE57F), // pale gold
         'L': const Color(0xFFFFEA3B), // bright sunny yellow
         'A': const Color(0xFFFF9F1C), // warm golden amber
+        'H': const Color(0xFFD48F04), // deep gold facet
         'O': t.flame, // flame orange
-        'R': t.danger, // crimson red
+        'R': const Color(0xFFE04F5F), // crimson red
+        'M': const Color(0xFFB03240), // deep crimson shadow
         'E': t.success, // emerald green
-        'B': t.primary, // heroic blue
+        'B': const Color(0xFF2673DD), // heroic cobalt blue
+        'Z': const Color(0xFF1A4E99), // deep cobalt shadow
         'C': const Color(0xFF4CC9F0), // cyan / glass
-        'S': const Color(0xFFB8C0D0), // silver / steel
-        'D': const Color(0xFF6E7588), // dark steel
-        'P': const Color(0xFFD4A373), // parchment / skin / wood
+        'S': const Color(0xFFC8D1E0), // silver / steel
+        'D': const Color(0xFF6E788C), // dark steel
+        'P': const Color(0xFFF0C89B), // parchment / wood / skin
         'N': const Color(0xFF8D5524), // brown / handle
       };
 
@@ -427,34 +435,82 @@ class PixelSpriteIcon extends StatelessWidget {
           '............',
         ];
       case PixelSprite.studentAvatar:
+        // Big-head chubby pixel Knight A holding Wooden Pencil Sword + Eraser Shield.
         return const [
-          '...KKKKKK...',
-          '..KBBBBBBK..',
-          '.KBBBBBBBBK.',
-          '..KKKKKKKK..',
-          '..KPPPPPPK..',
-          '..KPKPPKPK..',
-          '..KPPPPPPK..',
-          '...KKKKKK...',
-          '.KKBBBBBBKK.',
-          'KBBGGGGGGGBK',
-          'KBBBBBBBBBBK',
-          '.KKKKKKKKKK.',
+          '.....XXXXX......',
+          '....XRRRRRX.....',
+          '...XXXXXXXXX....',
+          '..XSSWWWWWSSX...',
+          '.XSSWWWWWWWSSX..',
+          '.XSDXXXXXXXDSXX.',
+          '.XSXXWXXXWXXSXDX',
+          '.XSXXWXXXWXXSXPX',
+          '.XSDXXXXXXXDSXLX',
+          '..XXSSSSSSSXXXGX',
+          '.XRRXBBBBBX.GGGX',
+          '.XBBXBBGBBXXXNX.',
+          '.XWWXZZZZZX..X..',
+          '..XX.XDXDX......',
+          '.....XX.XX......',
+          '................',
+        ];
+      case PixelSprite.studentAvatarHead:
+        // 15x15 symmetric head-only portrait for small UI icon slots.
+        return const [
+          '.....XXXXX.....',
+          '....XRRRRRX....',
+          '....XRRMRRX....',
+          '...XXXXXXXXX...',
+          '..XSSWWWWWSSX..',
+          '.XSSWWWWWWWSSX.',
+          '.XSSDDDDDDDSSX.',
+          '.XSXXXXXXXXXSX.',
+          '.XSXXWXXXWXXSX.',
+          '.XSXXWXXXWXXSX.',
+          '.XSXXXXXXXXXSX.',
+          '.XSSDDDDDDDSSX.',
+          '..XSSSSSSSSSX..',
+          '...XDDDDDDDX...',
+          '....XXXXXXX....',
         ];
       case PixelSprite.teacherAvatar:
+        // Big-head chubby pixel Teacher Mage holding Spellbook + Cyan Crystal Staff.
         return const [
-          '..KKKKKKKK..',
-          '.KDDDDDDDDK.',
-          '..KGGGGGGK..',
-          '..KPPPPPPK..',
-          '..KPKPPKPK..',
-          '..KPPPPPPK..',
-          '...KKKKKK...',
-          '.KKRRRRRRKK.',
-          'KRRWWWWWWWRK',
-          'KRRRRRRRRRRK',
-          '.KKKKKKKKKK.',
-          '............',
+          '.....XXX.....X..',
+          '....XBBBX...XCX.',
+          '...XBBBBBX.XCWCX',
+          '..XBBBBBBBX.XCX.',
+          '..XGGGGGGGX..X..',
+          '.XXBBBBBBBXXXNX.',
+          'XBBBBBBBBBBBXNX.',
+          '.XXXXXXXXXXXXNX.',
+          '..XXLLXLLXX.XNX.',
+          '..XXXXXXXXX.XNX.',
+          'XWWXBBBBBX..XNX.',
+          'XPPXBBGBBX..XNX.',
+          '.XXXZZZZZX...X..',
+          '....XDXDX.......',
+          '....XX.XX.......',
+          '................',
+        ];
+      case PixelSprite.teacherAvatarHead:
+        // 15x15 symmetric head-only Teacher Mage portrait for small UI icon slots.
+        return const [
+          '......XXX......',
+          '.....XBBBX.....',
+          '....XBBBBBX....',
+          '...XBBBBBBBX...',
+          '..XBBBBBBBBBX..',
+          '..XGGGGGGGGGX..',
+          '.XXBBBBBBBBBXX.',
+          'XBBBBBBBBBBBBBX',
+          '.XXXXXXXXXXXXX.',
+          '..XXXXXXXXXXX..',
+          '..XXXLLXLLXXX..',
+          '..XXXLLXLLXXX..',
+          '..XXXXXXXXXXX..',
+          '...XZZZZZZZX...',
+          '....XXXXXXX....',
         ];
       case PixelSprite.tome:
         return const [
@@ -545,6 +601,44 @@ class PixelSpriteIcon extends StatelessWidget {
           '....KBBK....',
           '.....KK.....',
           '............',
+        ];
+      case PixelSprite.pencilSword:
+        // 15x15 symmetric vertical Wooden Pencil Sword.
+        return const [
+          '.......X.......',
+          '......XDX......',
+          '.....XPPPX.....',
+          '....XPPPPPX....',
+          '....XLGGHGX....',
+          '....XLGGHGX....',
+          '....XLGGHGX....',
+          '....XLGGHGX....',
+          '....XLGGHGX....',
+          '..XXXLGGHGXXX..',
+          '..XGGGGGGGGGX..',
+          '..XXXXNNNXXXX..',
+          '.....XNNNX.....',
+          '.....XGGGX.....',
+          '......XXX......',
+        ];
+      case PixelSprite.eraserShield:
+        // 15x15 symmetric School Eraser Shield.
+        return const [
+          '...............',
+          '...XXXXXXXXX...',
+          '..XSSSSSSSSSX..',
+          '.XSRRRRRRRRRSX.',
+          '.XSRRRRRRRRMSX.',
+          '.XSRRRRRRRRMSX.',
+          '.XSGGGGGGGGGSX.',
+          '.XSBBBBBBBBBDX.',
+          '.XSBBBBBBBBBDX.',
+          '.XSWWWWWWWWWDX.',
+          '..XSWWWWWWWDX..',
+          '...XSWWWWWDX...',
+          '....XSWWWDX....',
+          '.....XSSDX.....',
+          '......XXX......',
         ];
     }
   }
