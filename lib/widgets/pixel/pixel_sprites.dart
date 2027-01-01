@@ -71,6 +71,8 @@ class PixelSpriteIcon extends StatelessWidget {
         'W': const Color(0xFFFFFDF5), // pure highlight white
         'G': t.gold, // gold
         'Y': const Color(0xFFFFE57F), // pale gold
+        'L': const Color(0xFFFFEA3B), // bright sunny yellow
+        'A': const Color(0xFFFF9F1C), // warm golden amber
         'O': t.flame, // flame orange
         'R': t.danger, // crimson red
         'E': t.success, // emerald green
@@ -356,33 +358,40 @@ class PixelSpriteIcon extends StatelessWidget {
         ];
       case PixelSprite.sun:
         return const [
-          '.....KK.....',
-          '..K..GG..K..',
-          '...KGGGGK...',
-          '.KKGYYYYGKK.',
-          '..GYYYYYYG..',
-          'KGGYYYYYYGGK',
-          '..GYYYYYYG..',
-          '.KKGYYYYGKK.',
-          '...KGGGGK...',
-          '..K..GG..K..',
-          '.....KK.....',
-          '............',
+          '.......G.......',
+          '......GLG......',
+          '..GG.......LG..',
+          '..G.........L..',
+          '.....AGGGG.....',
+          '....AGLLLLL....',
+          '.G..AGLLLLL..L.',
+          'GG..AGLLLLL..LL',
+          '.A..AGLLLLG..G.',
+          '....AAGGGGG....',
+          '.....AAAGG.....',
+          '..A.........G..',
+          '..AA.......GG..',
+          '......AGG......',
+          '.......A.......',
         ];
       case PixelSprite.moon:
         return const [
-          '....KKKK....',
-          '..KKGGGGK...',
-          '.KGGYYGGK...',
-          'KGGYYKK.....',
-          'KGGYK.......',
-          'KGGYK.......',
-          'KGGYYKK.....',
-          '.KGGYYGGK...',
-          '..KKGGGGK...',
-          '....KKKK....',
-          '............',
-          '............',
+          '................',
+          '.......LLG......',
+          '.........LLG....',
+          '..........LLG...',
+          '..........LLGG..',
+          '..........LLGGA.',
+          '...........LGGA.',
+          '...........LGGA.',
+          '.L.........LGGA.',
+          '.L........LLGGA.',
+          '.LL......LLGGGA.',
+          '..LLG..LLLGGAA..',
+          '...LLLLLLGGAA...',
+          '....GGGGGGAA....',
+          '......AAAA......',
+          '................',
         ];
       case PixelSprite.check:
         return const [
