@@ -564,6 +564,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('google_sign_in_button')), findsNothing);
+      expect(find.byKey(const Key('auth_privacy_link')), findsOneWidget);
+      expect(find.byKey(const Key('auth_terms_link')), findsOneWidget);
     });
   });
 }

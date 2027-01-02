@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/daily_quest_providers.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../services/external_url.dart';
 import '../../services/pending_join_storage.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
@@ -417,6 +418,41 @@ class _AuthViewState extends ConsumerState<AuthView> {
                 Text(
                   'Practice solo offline without an account',
                   style: PixelTheme.bodyStyle(11, color: tokens.mutedInk),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    TextButton(
+                      key: const Key('auth_privacy_link'),
+                      onPressed: () => openExternalUrl('/privacy'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Privacy Policy',
+                        style: PixelTheme.bodyStyle(11, color: tokens.mutedInk, weight: FontWeight.w600),
+                      ),
+                    ),
+                    Text('·', style: PixelTheme.bodyStyle(11, color: tokens.mutedInk)),
+                    TextButton(
+                      key: const Key('auth_terms_link'),
+                      onPressed: () => openExternalUrl('/terms'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Terms of Service',
+                        style: PixelTheme.bodyStyle(11, color: tokens.mutedInk, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
