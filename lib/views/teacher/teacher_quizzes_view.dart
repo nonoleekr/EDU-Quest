@@ -8,6 +8,7 @@ import '../../providers/quiz_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../theme/pixel_theme.dart';
 import '../../utils/format.dart';
+import '../../utils/invite_link.dart';
 import '../../widgets/pixel/pixel_badge.dart';
 import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
@@ -325,6 +326,21 @@ class _TeacherQuizCard extends ConsumerWidget {
                   ref.invalidate(teacherQuizzesProvider);
                 },
               ),
+              if (quiz.isPublished)
+                PixelButton(
+                  key: Key('copy_invite_link_${quiz.id}'),
+                  label: 'Copy Link',
+                  compact: true,
+                  variant: PixelButtonVariant.gold,
+                  icon: const Icon(Icons.link, size: 15),
+                  onPressed: () {
+                    final url = buildQuizInviteLink(quiz.joinCode);
+                    Clipboard.setData(ClipboardData(text: url));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Invite link copied! (${quiz.joinCode})')),
+                    );
+                  },
+                ),
               PixelButton(
                 label: 'Results',
                 compact: true,

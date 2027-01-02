@@ -810,6 +810,9 @@ class _FakeCloudAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> signInWithGoogle() async {}
+
+  @override
   Future<void> signOut() async {
     _signedIn = false;
   }

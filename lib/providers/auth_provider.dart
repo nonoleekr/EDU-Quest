@@ -213,6 +213,26 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  Future<bool> signInWithGoogle() async {
+    final seq = ++_authOpSeq;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _repo.signInWithGoogle();
+      if (!mounted) return true;
+      if (seq == _authOpSeq && state.user == null) {
+        state = state.copyWith(isLoading: false);
+      }
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: _formatError(e),
+      );
+      return false;
+    }
+  }
+
   Future<void> continueAsGuest() async {
     _authOpSeq++;
     state = state.copyWith(isLoading: true, clearError: true);

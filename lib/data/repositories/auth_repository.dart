@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_user.dart';
@@ -30,6 +31,9 @@ abstract class AuthRepository {
     required String email,
     required String password,
   });
+
+  /// Starts a Google OAuth sign-in / sign-up flow in Cloud Mode.
+  Future<void> signInWithGoogle();
 
   Future<void> signOut();
 
@@ -176,6 +180,11 @@ class LocalAuthRepository implements AuthRepository {
     await _save();
     _controller.add(record.user);
     return record.user;
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    throw Exception('Google Sign-In is only available when connected to Supabase Cloud Mode.');
   }
 
   @override
@@ -350,11 +359,22 @@ class SupabaseAuthRepository implements AuthRepository {
     }
 
     if (row == null) {
+      final meta = currentAfter.userMetadata;
+      String? pickMeta(String key) {
+        final v = (meta?[key] as String?)?.trim();
+        return (v == null || v.isEmpty) ? null : v;
+      }
+
+      final emailPrefix = (currentAfter.email ?? '').split('@').first.trim();
+      final resolvedName = pickMeta('display_name') ??
+          pickMeta('full_name') ??
+          pickMeta('name') ??
+          (emailPrefix.isNotEmpty ? emailPrefix : 'Learner');
       _cachedUser = AppUser(
         id: currentAfter.id,
         email: currentAfter.email ?? '',
-        displayName: (currentAfter.userMetadata?['display_name'] as String?) ?? 'Learner',
-        role: UserRole.fromString(currentAfter.userMetadata?['role'] as String?),
+        displayName: resolvedName,
+        role: UserRole.fromString(meta?['role'] as String?),
       );
       return;
     }
@@ -414,6 +434,20 @@ class SupabaseAuthRepository implements AuthRepository {
       throw Exception('Could not load user profile after sign in.');
     }
     return user;
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    final redirectTo = kIsWeb && (Uri.base.scheme == 'http' || Uri.base.scheme == 'https')
+        ? Uri.base.origin
+        : null;
+    final launched = await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: redirectTo,
+    );
+    if (!launched) {
+      throw Exception('Could not start Google Sign-In. Please try again.');
+    }
   }
 
   @override

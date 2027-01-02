@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/daily_quest_providers.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../services/pending_join_storage.dart';
 import '../../theme/pixel_theme.dart';
 import '../../widgets/navigation_shell.dart';
 import '../../widgets/pixel/pixel_atmosphere.dart';
@@ -19,7 +20,9 @@ import '../../widgets/pixel/pixel_sprites.dart';
 import '../../widgets/pixel/pixel_text_field.dart';
 
 class AuthView extends ConsumerStatefulWidget {
-  const AuthView({super.key});
+  const AuthView({super.key, this.pendingJoinCode});
+
+  final String? pendingJoinCode;
 
   @override
   ConsumerState<AuthView> createState() => _AuthViewState();
@@ -31,6 +34,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
   final _nameController = TextEditingController();
   bool _isSignUp = false;
   UserRole _selectedRole = UserRole.student;
+  bool _dismissedPendingJoin = false;
 
   @override
   void dispose() {
@@ -165,11 +169,48 @@ class _AuthViewState extends ConsumerState<AuthView> {
   }
 
   Widget _buildAuthCard(AuthState authState, bool isCloud, PixelThemeTokens tokens) {
+    final pendingJoin = _dismissedPendingJoin ? null : widget.pendingJoinCode;
     return PixelPanel(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (pendingJoin != null && pendingJoin.isNotEmpty) ...[
+            Container(
+              key: const Key('auth_pending_join_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: tokens.gold.withValues(alpha: 0.24),
+                border: Border.all(color: tokens.border, width: 2),
+              ),
+              child: Row(
+                children: [
+                  const PixelSpriteIcon(PixelSprite.key, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Invited to Quiz $pendingJoin — sign in to jump right in.',
+                      style: PixelTheme.bodyStyle(
+                        13,
+                        color: tokens.ink,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss invite',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close, size: 16, color: tokens.ink),
+                    onPressed: () {
+                      PendingJoinStorage.write(null);
+                      setState(() => _dismissedPendingJoin = true);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           SegmentedButton<bool>(
             showSelectedIcon: false,
             segments: const [
@@ -261,6 +302,41 @@ class _AuthViewState extends ConsumerState<AuthView> {
             expand: true,
             onPressed: authState.isLoading ? null : _submit,
           ),
+          if (isCloud) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(child: Divider(color: tokens.border.withValues(alpha: 0.35))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'OR',
+                    style: PixelTheme.displayStyle(10, color: tokens.mutedInk),
+                  ),
+                ),
+                Expanded(child: Divider(color: tokens.border.withValues(alpha: 0.35))),
+              ],
+            ),
+            const SizedBox(height: 14),
+            PixelButton(
+              key: const Key('google_sign_in_button'),
+              label: _isSignUp ? 'Sign Up with Google' : 'Continue with Google',
+              variant: PixelButtonVariant.outline,
+              expand: true,
+              icon: const _PixelGoogleGlyph(size: 18),
+              onPressed: authState.isLoading
+                  ? null
+                  : () => ref.read(authProvider.notifier).signInWithGoogle(),
+            ),
+            if (_isSignUp) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Google sign-up creates a Student account. Teachers can sign up with email above.',
+                textAlign: TextAlign.center,
+                style: PixelTheme.bodyStyle(11, color: tokens.mutedInk),
+              ),
+            ],
+          ],
           if (!isCloud) ...[
             const SizedBox(height: 16),
             Text(
@@ -592,4 +668,69 @@ class _RolePickTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Crisp 12x12 pixel-art Google "G" emblem matching EduQuest's zero-mixel grid.
+class _PixelGoogleGlyph extends StatelessWidget {
+  const _PixelGoogleGlyph({this.size = 18});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _PixelGoogleGlyphPainter()),
+    );
+  }
+}
+
+class _PixelGoogleGlyphPainter extends CustomPainter {
+  static const List<String> _grid = [
+    '...RRRRRR...',
+    '..RRRRRRRR..',
+    '.RR......RR.',
+    '.YY.........',
+    'YY..........',
+    'YY....BBBBBB',
+    'YY....BBBBBB',
+    'GG........BB',
+    '.GG......BB.',
+    '.GGGG..BBBB.',
+    '..GGGGGGGG..',
+    '...GGGGGG...',
+  ];
+
+  static const Map<String, Color> _colors = {
+    'R': Color(0xFFEA4335),
+    'Y': Color(0xFFFBBC05),
+    'G': Color(0xFF34A853),
+    'B': Color(0xFF4285F4),
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rows = _grid.length;
+    final cols = _grid.first.length;
+    final cellW = size.width / cols;
+    final cellH = size.height / rows;
+    final paint = Paint()..isAntiAlias = false;
+
+    for (var r = 0; r < rows; r++) {
+      final row = _grid[r];
+      for (var c = 0; c < cols; c++) {
+        final color = _colors[row[c]];
+        if (color == null) continue;
+        paint.color = color;
+        canvas.drawRect(
+          Rect.fromLTWH(c * cellW, r * cellH, cellW + 0.3, cellH + 0.3),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

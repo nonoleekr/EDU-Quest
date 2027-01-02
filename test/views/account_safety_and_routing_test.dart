@@ -258,6 +258,9 @@ class _CrossTabAuthRepository implements AuthRepository {
       );
 
   @override
+  Future<void> signInWithGoogle() async {}
+
+  @override
   List<AppUser> getAllUsersSync() => _user != null ? [_user!] : const [];
 
   @override
