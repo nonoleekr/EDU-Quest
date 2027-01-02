@@ -4,6 +4,7 @@ import {
   buildGeminiRequestBody,
   type EdgeFunctionDeps,
   handleGenerateRequest,
+  resolveRegisteredUserId,
   validateGenerateRequest,
 } from "./logic.ts";
 
@@ -295,4 +296,22 @@ test("SEC-10 adversarial prompt-injection: escapes delimiters and strips XSS/jav
   assert.equal(json.questions[0].options[0], "A");
   assert.ok(!json.questions[0].explanation.includes("javascript:"));
   assert.equal(json.warnings.length, 1);
+});
+
+test("resolveRegisteredUserId rejects anonymous Game Night sessions and missing users", () => {
+  assert.equal(resolveRegisteredUserId(null), null);
+  assert.equal(resolveRegisteredUserId(undefined), null);
+  assert.equal(resolveRegisteredUserId({ id: "" }), null);
+  assert.equal(
+    resolveRegisteredUserId({ id: "anon-guest-1", is_anonymous: true }),
+    null,
+  );
+  assert.equal(
+    resolveRegisteredUserId({ id: "user-123", is_anonymous: false }),
+    "user-123",
+  );
+  assert.equal(
+    resolveRegisteredUserId({ id: "user-456" }),
+    "user-456",
+  );
 });
