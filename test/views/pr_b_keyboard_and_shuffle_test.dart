@@ -166,6 +166,12 @@ void main() {
         sourceType: LiveSourceType.pack,
         questions: _soloBank().take(2).toList(),
       );
+      await liveRepo.joinRoomByPin(
+        userId: 'guest-2',
+        pin: room.pin,
+        displayName: 'Bob',
+        avatarId: 'studentAvatar',
+      );
       final activeRoom = await liveRepo.advanceRoom(
         roomId: room.id,
         userId: 'host-1',
@@ -199,7 +205,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
       await tester.pumpAndSettle();
 
-      expect(find.text('Answer locked in! Waiting for reveal...'), findsOneWidget);
+      expect(find.textContaining('Answer locked in!'), findsOneWidget);
       expect(tester.widget<PixelOptionTile>(find.byKey(const Key('live_option_1'))).selected, isTrue);
     });
 

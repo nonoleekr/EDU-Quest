@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/repositories/daily_quest_repository.dart';
 import '../../models/daily_quest.dart';
+import '../../models/quiz.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/daily_quest_providers.dart';
 import '../../services/chiptune_sfx_service.dart';
@@ -1167,6 +1168,13 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
     );
   }
 
+  String? _displayLetterForStage(int stageIdx, DailyQuestQuestion dq, int origIdx) {
+    final order = _orderForStage(stageIdx, dq);
+    final displayPos = order.indexOf(origIdx);
+    if (displayPos < 0 || displayPos >= 26) return null;
+    return String.fromCharCode(65 + displayPos);
+  }
+
   Widget _buildCompletedView(
     PixelThemeTokens tokens,
     DailyQuest quest,
@@ -1175,6 +1183,19 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
   ) {
     final stats = ref.read(dailyQuestRepositoryProvider).getStats(scopeId: _scopeId());
     final countdown = DailyQuestService.formatCountdown(_untilNextQuest);
+    final reviews = result.reviews.isNotEmpty
+        ? result.reviews
+        : (!quest.isCloud
+            ? [
+                for (final dq in quest.questions)
+                  QuestionReview(
+                    questionId: dq.question.id,
+                    correctIndex: dq.question.correctIndex,
+                    explanation: dq.question.explanation,
+                  ),
+              ]
+            : const <QuestionReview>[]);
+    final reviewCount = math.min(quest.questions.length, reviews.length);
 
     return PixelResponsiveContainer(
       maxWidth: 680,
@@ -1312,7 +1333,170 @@ class _DailyQuestViewState extends ConsumerState<DailyQuestView> {
               ],
             ),
           ),
+          if (reviewCount > 0) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Answer Review',
+              key: const Key('daily_answer_review_section'),
+              style: PixelTheme.displayStyle(16, color: tokens.ink),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < reviewCount; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _buildDailyReviewCard(
+                  tokens: tokens,
+                  index: i,
+                  dq: quest.questions[i],
+                  review: reviews[i],
+                  selected: i < result.selectedAnswers.length
+                      ? result.selectedAnswers[i]
+                      : (i < _selectedAnswers.length ? _selectedAnswers[i] : null),
+                  hasRecordedSelection:
+                      i < result.selectedAnswers.length || i < _selectedAnswers.length,
+                  tile: i < result.tiles.length ? result.tiles[i] : null,
+                ),
+              ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildDailyReviewCard({
+    required PixelThemeTokens tokens,
+    required int index,
+    required DailyQuestQuestion dq,
+    required QuestionReview review,
+    required int? selected,
+    required bool hasRecordedSelection,
+    required DailyTile? tile,
+  }) {
+    final q = dq.question;
+    final isCorrect = selected != null
+        ? selected == review.correctIndex
+        : (tile == DailyTile.fastCorrect || tile == DailyTile.correct);
+    final correctText = review.correctIndex >= 0 && review.correctIndex < q.options.length
+        ? q.options[review.correctIndex]
+        : '';
+    final selectedText = selected != null && selected >= 0 && selected < q.options.length
+        ? q.options[selected]
+        : null;
+    final selectedLetter =
+        selected != null ? _displayLetterForStage(index, dq, selected) : null;
+    final correctLetter = _displayLetterForStage(index, dq, review.correctIndex);
+
+    return PixelPanel(
+      key: Key('daily_review_card_$index'),
+      color: tokens.surface,
+      borderColor: isCorrect ? tokens.success : tokens.danger,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PixelSpriteIcon(
+                isCorrect ? PixelSprite.check : PixelSprite.cross,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Q${index + 1}: ${q.text}',
+                  style: PixelTheme.bodyStyle(15, color: tokens.ink, weight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PixelBadge(
+                compact: true,
+                color: dq.multiplier > 1 ? tokens.flame : tokens.surfaceAlt,
+                textColor: dq.multiplier > 1 ? Colors.white : tokens.mutedInk,
+                label: dq.stage.label,
+              ),
+            ],
+          ),
+          if (hasRecordedSelection) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                if (selectedLetter != null) ...[
+                  _DailyReviewLetterTag(
+                    letter: selectedLetter,
+                    color: isCorrect ? tokens.success : tokens.danger,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    'Your answer: ${selectedText ?? 'Skipped'}',
+                    style: PixelTheme.bodyStyle(
+                      13,
+                      color: isCorrect ? tokens.success : tokens.danger,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (!isCorrect || !hasRecordedSelection) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                if (correctLetter != null) ...[
+                  _DailyReviewLetterTag(
+                    letter: correctLetter,
+                    color: tokens.success,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    'Correct answer: $correctText',
+                    style: PixelTheme.bodyStyle(
+                      13,
+                      color: tokens.success,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (review.explanation.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              review.explanation,
+              style: PixelTheme.bodyStyle(13, color: tokens.mutedInk, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DailyReviewLetterTag extends StatelessWidget {
+  const _DailyReviewLetterTag({required this.letter, required this.color});
+
+  final String letter;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        border: Border.all(color: color, width: 1.5),
+      ),
+      child: Text(
+        letter,
+        style: PixelTheme.displayStyle(10, color: color, weight: FontWeight.w700),
       ),
     );
   }

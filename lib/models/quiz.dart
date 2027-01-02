@@ -129,6 +129,12 @@ class QuestionReview {
       explanation: (json['explanation'] as String?) ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'question_id': questionId,
+        'correct_index': correctIndex,
+        'explanation': explanation,
+      };
 }
 
 class QuizSubmissionResult {

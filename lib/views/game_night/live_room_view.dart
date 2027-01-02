@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,22 +38,68 @@ class LiveRoomView extends ConsumerStatefulWidget {
   ConsumerState<LiveRoomView> createState() => _LiveRoomViewState();
 }
 
+class _EmoteChoice {
+  const _EmoteChoice({required this.label, required this.emoji});
+
+  final String label;
+  final String emoji;
+}
+
+class _FloatingReactionItem {
+  const _FloatingReactionItem({
+    required this.id,
+    required this.emoji,
+    this.caption,
+    required this.xFraction,
+    required this.startBottomFraction,
+    required this.riseDistance,
+    required this.driftX,
+    required this.fontSize,
+  });
+
+  final int id;
+  final String emoji;
+  final String? caption;
+  final double xFraction;
+  final double startBottomFraction;
+  final double riseDistance;
+  final double driftX;
+  final double fontSize;
+}
+
 class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
-  static const _emoteLabels = ['GG!', 'HYPE!', 'BRAIN!', 'BOSS!'];
+  static const _emoteChoices = [
+    _EmoteChoice(label: 'GG!', emoji: '🎉'),
+    _EmoteChoice(label: 'HYPE!', emoji: '🔥'),
+    _EmoteChoice(label: 'BRAIN!', emoji: '🧠'),
+    _EmoteChoice(label: 'BOSS!', emoji: '👑'),
+  ];
+  static const _maxFloatingReactions = 28;
+  static const _autoRevealDelay = Duration(milliseconds: 450);
 
   late LiveRoomState _room = widget.initialRoom;
   StreamSubscription<LiveRoomState>? _roomSub;
   StreamSubscription<LiveEmoteEvent>? _emoteSub;
   Timer? _tickTimer;
   Timer? _countdownTimer;
+  Timer? _autoRevealTimer;
+  int? _autoRevealScheduledForIndex;
+
+  final math.Random _rng = math.Random();
+  final List<_FloatingReactionItem> _floatingReactions = [];
+  int _nextReactionId = 0;
 
   int _countdownNumber = 3;
   int _remainingSec = 20;
   bool _busy = false;
   String? _error;
-  LiveEmoteEvent? _latestEmote;
 
   bool get _isHost => _room.isUserHost(widget.currentUserId);
+
+  bool get _allPlayersAnswered =>
+      _room.status == LiveRoomStatus.question &&
+      _room.players.isNotEmpty &&
+      _room.answeredCount >= _room.players.length;
 
   @override
   void initState() {
@@ -62,10 +109,7 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
     _roomSub = repo
         .watchRoom(roomId: _room.id, userId: widget.currentUserId)
         .listen(_onRoomUpdate);
-    _emoteSub = repo.watchEmotes(_room.id).listen((event) {
-      if (!mounted) return;
-      setState(() => _latestEmote = event);
-    });
+    _emoteSub = repo.watchEmotes(_room.id).listen(_spawnReactionBurst);
     _tickTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted) return;
       if (_room.status == LiveRoomStatus.question) {
@@ -74,10 +118,14 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           setState(() => _remainingSec = left);
         }
         if (left == 0 && _isHost && !_busy) {
+          _autoRevealTimer?.cancel();
           _advanceTo(LiveRoomStatus.reveal);
+        } else {
+          _maybeScheduleAutoReveal();
         }
       }
     });
+    _maybeScheduleAutoReveal();
   }
 
   @override
@@ -86,7 +134,89 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
     _emoteSub?.cancel();
     _tickTimer?.cancel();
     _countdownTimer?.cancel();
+    _autoRevealTimer?.cancel();
     super.dispose();
+  }
+
+  String _emojiForLabel(String label) {
+    final normalized = label.trim().toUpperCase();
+    for (final choice in _emoteChoices) {
+      if (choice.label == normalized || normalized.contains(choice.emoji)) {
+        return choice.emoji;
+      }
+    }
+    return '✨';
+  }
+
+  void _spawnReactionBurst(LiveEmoteEvent event) {
+    if (!mounted) return;
+    final emoji = _emojiForLabel(event.label);
+    final burst = <_FloatingReactionItem>[
+      // 1 labeled reaction banner + 3 scattered emoji pops across the screen.
+      _FloatingReactionItem(
+        id: _nextReactionId++,
+        emoji: emoji,
+        caption: '${event.senderName}: ${event.label}',
+        xFraction: 0.18 + _rng.nextDouble() * 0.64,
+        startBottomFraction: 0.16 + _rng.nextDouble() * 0.14,
+        riseDistance: 150 + _rng.nextDouble() * 70,
+        driftX: (_rng.nextDouble() - 0.5) * 44,
+        fontSize: 26,
+      ),
+      for (var i = 0; i < 3; i++)
+        _FloatingReactionItem(
+          id: _nextReactionId++,
+          emoji: emoji,
+          xFraction: 0.10 + _rng.nextDouble() * 0.80,
+          startBottomFraction: 0.08 + _rng.nextDouble() * 0.26,
+          riseDistance: 160 + _rng.nextDouble() * 110,
+          driftX: (_rng.nextDouble() - 0.5) * 68,
+          fontSize: 28 + _rng.nextDouble() * 14,
+        ),
+    ];
+
+    setState(() {
+      _floatingReactions.addAll(burst);
+      if (_floatingReactions.length > _maxFloatingReactions) {
+        _floatingReactions.removeRange(
+          0,
+          _floatingReactions.length - _maxFloatingReactions,
+        );
+      }
+    });
+  }
+
+  void _removeFloatingReaction(int id) {
+    if (!mounted) return;
+    setState(() {
+      _floatingReactions.removeWhere((item) => item.id == id);
+    });
+  }
+
+  void _maybeScheduleAutoReveal() {
+    if (_room.status != LiveRoomStatus.question) {
+      _autoRevealTimer?.cancel();
+      _autoRevealScheduledForIndex = null;
+      return;
+    }
+    if (!_isHost || _busy || !_allPlayersAnswered) return;
+    final questionIdx = _room.currentIndex;
+    if (_autoRevealScheduledForIndex == questionIdx &&
+        (_autoRevealTimer?.isActive ?? false)) {
+      return;
+    }
+    _autoRevealTimer?.cancel();
+    _autoRevealScheduledForIndex = questionIdx;
+    _autoRevealTimer = Timer(_autoRevealDelay, () {
+      if (!mounted) return;
+      if (_isHost &&
+          !_busy &&
+          _room.status == LiveRoomStatus.question &&
+          _room.currentIndex == questionIdx &&
+          _allPlayersAnswered) {
+        _advanceTo(LiveRoomStatus.reveal);
+      }
+    });
   }
 
   void _onRoomUpdate(LiveRoomState next) {
@@ -107,6 +237,7 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
         _startCountdown();
       }
     }
+    _maybeScheduleAutoReveal();
   }
 
   void _startCountdown() {
@@ -149,6 +280,7 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
         if (updated.status == LiveRoomStatus.countdown) {
           _startCountdown();
         }
+        _maybeScheduleAutoReveal();
       }
     } catch (e) {
       if (mounted) {
@@ -187,6 +319,7 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           _busy = false;
           _room = refreshed;
         });
+        _maybeScheduleAutoReveal();
       }
     } catch (e) {
       if (mounted) {
@@ -207,24 +340,62 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
     }
   }
 
-  Future<void> _claimHost() async {
-    setState(() => _busy = true);
+  Future<void> _confirmTransferHost(LivePlayer target) async {
+    if (!_isHost || _busy || target.userId == widget.currentUserId) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Transfer Host?',
+          style: PixelTheme.displayStyle(16, color: ctx.pixel.ink, weight: FontWeight.w700),
+        ),
+        content: Text(
+          'Pass host controls to ${target.displayName}? They will be able to start rounds and advance the match.',
+          style: PixelTheme.bodyStyle(14, color: ctx.pixel.ink, height: 1.45),
+        ),
+        actions: [
+          PixelButton(
+            label: 'Cancel',
+            compact: true,
+            variant: PixelButtonVariant.outline,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          PixelButton(
+            key: const Key('live_confirm_transfer_host_button'),
+            label: 'Transfer Host',
+            compact: true,
+            variant: PixelButtonVariant.gold,
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final updated = await ref.read(liveRoomRepositoryProvider).claimHost(
+      final updated = await ref.read(liveRoomRepositoryProvider).transferHost(
             roomId: _room.id,
-            userId: widget.currentUserId,
+            currentHostUserId: widget.currentUserId,
+            newHostUserId: target.userId,
           );
       if (mounted) {
         setState(() {
           _busy = false;
           _room = updated;
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Host transferred to ${target.displayName}.')),
+        );
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = e.toString().replaceFirst('Exception: ', '');
         });
       }
     }
@@ -272,63 +443,68 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           const PixelHudActions(),
         ],
       ),
-      body: PixelResponsiveContainer(
-        maxWidth: 860,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error != null) ...[
-              PixelPanel(
-                color: tokens.danger.withValues(alpha: 0.12),
-                borderColor: tokens.danger,
-                shadowOffset: Offset.zero,
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  _error!,
-                  style: PixelTheme.bodyStyle(13, color: tokens.danger, weight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_latestEmote != null) ...[
-              PixelPanel(
-                color: tokens.surfaceAlt,
-                shadowOffset: Offset.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    const PixelSpriteIcon(PixelSprite.spark, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${_latestEmote!.senderName}: ${_latestEmote!.label}',
-                        style: PixelTheme.displayStyle(11, color: tokens.primary),
+      body: Stack(
+        children: [
+          PixelResponsiveContainer(
+            maxWidth: 860,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_error != null) ...[
+                  PixelPanel(
+                    color: tokens.danger.withValues(alpha: 0.12),
+                    borderColor: tokens.danger,
+                    shadowOffset: Offset.zero,
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      _error!,
+                      style: PixelTheme.bodyStyle(13, color: tokens.danger, weight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                switch (_room.status) {
+                  LiveRoomStatus.lobby => _buildLobbyView(tokens),
+                  LiveRoomStatus.countdown => _buildCountdownView(tokens),
+                  LiveRoomStatus.question => _buildQuestionView(tokens),
+                  LiveRoomStatus.reveal => _buildRevealView(tokens),
+                  LiveRoomStatus.leaderboard => _buildLeaderboardView(tokens),
+                  LiveRoomStatus.podium => _buildPodiumView(tokens),
+                  LiveRoomStatus.closed => PixelStateBanner(
+                      icon: const PixelSpriteIcon(PixelSprite.flag, size: 44),
+                      title: 'Room Closed',
+                      message: 'This Game Night session has ended.',
+                      action: PixelButton(
+                        label: 'Back to Hub',
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
                     ),
-                  ],
+                },
+              ],
+            ),
+          ),
+          if (_floatingReactions.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (final item in _floatingReactions)
+                          _FloatingReactionBubble(
+                            key: ValueKey('floating_reaction_${item.id}'),
+                            item: item,
+                            viewportSize: constraints.biggest,
+                            onComplete: () => _removeFloatingReaction(item.id),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            switch (_room.status) {
-              LiveRoomStatus.lobby => _buildLobbyView(tokens),
-              LiveRoomStatus.countdown => _buildCountdownView(tokens),
-              LiveRoomStatus.question => _buildQuestionView(tokens),
-              LiveRoomStatus.reveal => _buildRevealView(tokens),
-              LiveRoomStatus.leaderboard => _buildLeaderboardView(tokens),
-              LiveRoomStatus.podium => _buildPodiumView(tokens),
-              LiveRoomStatus.closed => PixelStateBanner(
-                  icon: const PixelSpriteIcon(PixelSprite.flag, size: 44),
-                  title: 'Room Closed',
-                  message: 'This Game Night session has ended.',
-                  action: PixelButton(
-                    label: 'Back to Hub',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ),
-            },
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -453,6 +629,15 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
                         textColor: tokens.onGold,
                         label: 'HOST',
                       ),
+                    ] else if (_isHost && !p.userId.startsWith('bot-')) ...[
+                      const SizedBox(width: 8),
+                      PixelButton(
+                        key: Key('live_make_host_${p.userId}'),
+                        label: 'Make Host',
+                        compact: true,
+                        variant: PixelButtonVariant.outline,
+                        onPressed: _busy ? null : () => _confirmTransferHost(p),
+                      ),
                     ],
                   ],
                 ),
@@ -477,24 +662,9 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
             color: tokens.surfaceAlt,
             shadowOffset: Offset.zero,
             padding: const EdgeInsets.all(14),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'Waiting for host to start the match...',
-                  style: PixelTheme.bodyStyle(13, color: tokens.ink, weight: FontWeight.w600),
-                ),
-                PixelButton(
-                  key: const Key('live_claim_host_button'),
-                  label: 'Claim Host',
-                  compact: true,
-                  variant: PixelButtonVariant.outline,
-                  onPressed: _busy ? null : _claimHost,
-                ),
-              ],
+            child: Text(
+              'Waiting for host to start the match...',
+              style: PixelTheme.bodyStyle(13, color: tokens.ink, weight: FontWeight.w600),
             ),
           ),
       ],
@@ -623,28 +793,24 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
               onTap: locked || _busy ? null : () => _submitAnswer(i),
             ),
           ),
-        if (locked)
-          PixelPanel(
-            color: tokens.surfaceAlt,
-            shadowOffset: Offset.zero,
-            padding: const EdgeInsets.all(12),
-            child: Text(
-              'Answer locked in! Waiting for reveal...',
-              textAlign: TextAlign.center,
-              style: PixelTheme.displayStyle(12, color: tokens.primary),
+        PixelPanel(
+          key: const Key('live_waiting_status'),
+          color: tokens.surfaceAlt,
+          shadowOffset: Offset.zero,
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            _allPlayersAnswered
+                ? 'Everyone locked in! Revealing answer...'
+                : locked
+                    ? 'Answer locked in! Waiting for everyone (${_room.answeredCount}/${_room.players.length})...'
+                    : 'Waiting for all players to lock in (${_room.answeredCount}/${_room.players.length} answered)...',
+            textAlign: TextAlign.center,
+            style: PixelTheme.displayStyle(
+              11,
+              color: locked || _allPlayersAnswered ? tokens.primary : tokens.mutedInk,
             ),
           ),
-        if (_isHost) ...[
-          const SizedBox(height: 12),
-          PixelButton(
-            key: const Key('live_reveal_button'),
-            label: 'Reveal Answer',
-            variant: PixelButtonVariant.gold,
-            isLoading: _busy,
-            expand: true,
-            onPressed: _busy ? null : () => _advanceTo(LiveRoomStatus.reveal),
-          ),
-        ],
+        ),
       ],
     ),
     );
@@ -722,6 +888,8 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           ),
           const SizedBox(height: 14),
         ],
+        _buildEmoteBar(tokens),
+        const SizedBox(height: 14),
         if (_isHost)
           PixelButton(
             key: const Key('live_leaderboard_button'),
@@ -860,6 +1028,8 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
             ],
           ),
         ],
+        const SizedBox(height: 14),
+        _buildEmoteBar(tokens),
         const SizedBox(height: 18),
         Wrap(
           spacing: 10,
@@ -895,18 +1065,127 @@ class _LiveRoomViewState extends ConsumerState<LiveRoomView> {
           'React:',
           style: PixelTheme.displayStyle(11, color: tokens.mutedInk),
         ),
-        for (final label in _emoteLabels)
+        for (final choice in _emoteChoices)
           PixelButton(
-            label: label,
+            key: Key('live_emote_${choice.label.replaceAll('!', '').toLowerCase()}'),
+            label: '${choice.emoji} ${choice.label}',
             compact: true,
             variant: PixelButtonVariant.outline,
-            onPressed: () => ref.read(liveRoomRepositoryProvider).sendEmote(
-                  roomId: _room.id,
-                  senderName: widget.currentDisplayName,
-                  label: label,
-                ),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              ref.read(sfxServiceProvider).play(PixelSfx.tap);
+              ref.read(liveRoomRepositoryProvider).sendEmote(
+                    roomId: _room.id,
+                    senderName: widget.currentDisplayName,
+                    label: choice.label,
+                  );
+            },
           ),
       ],
+    );
+  }
+}
+
+class _FloatingReactionBubble extends StatefulWidget {
+  const _FloatingReactionBubble({
+    super.key,
+    required this.item,
+    required this.viewportSize,
+    required this.onComplete,
+  });
+
+  final _FloatingReactionItem item;
+  final Size viewportSize;
+  final VoidCallback onComplete;
+
+  @override
+  State<_FloatingReactionBubble> createState() => _FloatingReactionBubbleState();
+}
+
+class _FloatingReactionBubbleState extends State<_FloatingReactionBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1700),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onComplete();
+        }
+      });
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.pixel;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final item = widget.item;
+    final width = widget.viewportSize.width;
+    final height = widget.viewportSize.height;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value;
+        final eased = Curves.easeOutCubic.transform(t);
+        final opacity = t < 0.12
+            ? (t / 0.12)
+            : (t > 0.72 ? (1.0 - (t - 0.72) / 0.28).clamp(0.0, 1.0) : 1.0);
+        final scale = disableAnimations
+            ? 1.0
+            : (t < 0.16 ? 0.65 + 0.45 * (t / 0.16) : 1.10 - 0.10 * ((t - 0.16) / 0.84));
+        final sway = disableAnimations ? 0.0 : math.sin(t * math.pi * 2) * 10.0;
+        final dx = (width * item.xFraction + (disableAnimations ? 0 : item.driftX * eased + sway))
+            .clamp(12.0, math.max(12.0, width - (item.caption != null ? 180.0 : 52.0)))
+            .toDouble();
+        final bottom =
+            height * item.startBottomFraction + (disableAnimations ? 0 : item.riseDistance * eased);
+
+        return Positioned(
+          left: dx,
+          bottom: bottom,
+          child: Opacity(
+            opacity: opacity,
+            child: Transform.scale(
+              scale: scale,
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: item.caption != null
+          ? PixelPanel(
+              color: tokens.surface,
+              borderColor: tokens.gold,
+              shadowOffset: const Offset(2, 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(item.emoji, style: const TextStyle(fontSize: 18)),
+                  const SizedBox(width: 6),
+                  Text(
+                    item.caption!,
+                    style: PixelTheme.displayStyle(10, color: tokens.primary),
+                  ),
+                ],
+              ),
+            )
+          : Text(
+              item.emoji,
+              style: TextStyle(fontSize: item.fontSize),
+            ),
     );
   }
 }
