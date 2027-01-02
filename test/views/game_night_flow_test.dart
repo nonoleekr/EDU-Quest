@@ -96,16 +96,14 @@ void main() {
     await tester.tap(find.byKey(const Key('live_start_button')));
     await tester.pumpAndSettle();
 
-    // Round 1 -> Answer -> Reveal -> Standings (find option by text since options are shuffled)
+    // Round 1 -> Answer -> Auto-Reveal (both host & bot locked in) -> Standings
+    expect(find.byKey(const Key('live_reveal_button')), findsNothing);
     final round1Answer = find.text('FromSoftware').evaluate().isNotEmpty
         ? find.text('FromSoftware')
         : find.text('Teh Tarik');
     await tester.ensureVisible(round1Answer);
     await tester.tap(round1Answer);
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.byKey(const Key('live_reveal_button')));
-    await tester.tap(find.byKey(const Key('live_reveal_button')));
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('live_leaderboard_button')), findsOneWidget);
 
@@ -124,10 +122,7 @@ void main() {
         : find.text('FromSoftware');
     await tester.ensureVisible(round2Answer);
     await tester.tap(round2Answer);
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.byKey(const Key('live_reveal_button')));
-    await tester.tap(find.byKey(const Key('live_reveal_button')));
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('live_leaderboard_button')));

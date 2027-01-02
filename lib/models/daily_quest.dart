@@ -123,6 +123,7 @@ class DailyQuestResult {
     required this.elapsedMs,
     required this.streakAfter,
     this.reviews = const [],
+    this.selectedAnswers = const [],
     required this.completedAt,
   });
 
@@ -136,6 +137,9 @@ class DailyQuestResult {
   final int elapsedMs;
   final int streakAfter;
   final List<QuestionReview> reviews;
+
+  /// Original option indexes selected per stage (null if skipped/timed out).
+  final List<int?> selectedAnswers;
   final DateTime completedAt;
 
   String get tileCodes => tiles.map((t) => t.code).join();
@@ -151,11 +155,15 @@ class DailyQuestResult {
         'score': score,
         'elapsed_ms': elapsedMs,
         'streak_after': streakAfter,
+        if (reviews.isNotEmpty) 'reviews': [for (final r in reviews) r.toJson()],
+        if (selectedAnswers.isNotEmpty) 'selected_answers': selectedAnswers,
         'completed_at': completedAt.toIso8601String(),
       };
 
   factory DailyQuestResult.fromJson(Map<String, dynamic> json) {
     final codes = (json['result_tiles'] as String?) ?? '';
+    final rawReviews = (json['reviews'] as List?) ?? const [];
+    final rawSelected = (json['selected_answers'] as List?) ?? const [];
     return DailyQuestResult(
       questDate: (json['quest_date'] as String?) ?? '',
       questNumber: (json['quest_number'] as num?)?.toInt() ?? 1,
@@ -166,6 +174,13 @@ class DailyQuestResult {
       score: (json['score'] as num?)?.toInt() ?? 0,
       elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
       streakAfter: (json['streak_after'] as num?)?.toInt() ?? 1,
+      reviews: [
+        for (final item in rawReviews)
+          if (item is Map) QuestionReview.fromJson(Map<String, dynamic>.from(item)),
+      ],
+      selectedAnswers: [
+        for (final item in rawSelected) item == null ? null : (item as num).toInt(),
+      ],
       completedAt: json['completed_at'] != null
           ? DateTime.tryParse(json['completed_at'] as String) ?? DateTime.now()
           : DateTime.now(),

@@ -224,9 +224,33 @@ void main() {
       expect(rematch.status, LiveRoomStatus.lobby);
       expect(rematch.players.every((p) => p.score == 0), isTrue);
 
-      // Guest claims host cleanly.
-      final claimed = await repo.claimHost(roomId: created.id, userId: 'guest-2');
-      expect(claimed.hostId, 'guest-2');
+      // Non-host cannot take over host without permission.
+      await expectLater(
+        () => repo.transferHost(
+          roomId: created.id,
+          currentHostUserId: 'guest-2',
+          newHostUserId: 'guest-2',
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      // Current host transfers host permission cleanly to a joined player.
+      final transferred = await repo.transferHost(
+        roomId: created.id,
+        currentHostUserId: 'host-1',
+        newHostUserId: 'guest-2',
+      );
+      expect(transferred.hostId, 'guest-2');
+
+      // Cannot transfer host to someone not in the room.
+      await expectLater(
+        () => repo.transferHost(
+          roomId: created.id,
+          currentHostUserId: 'guest-2',
+          newHostUserId: 'stranger-99',
+        ),
+        throwsA(isA<StateError>()),
+      );
     });
   });
 

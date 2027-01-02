@@ -323,6 +323,7 @@ class DailyQuestRepository {
         elapsedMs: totalElapsed,
         streakAfter: scoped.stats.currentStreak,
         reviews: reviews,
+        selectedAnswers: List<int?>.from(selectedIndexes),
         completedAt: DateTime.now(),
       );
       scoped.resultsByDate[quest.questDate] = result;
@@ -375,6 +376,7 @@ class DailyQuestRepository {
       elapsedMs: totalElapsed,
       streakAfter: scoped.stats.currentStreak,
       reviews: reviews,
+      selectedAnswers: List<int?>.from(selectedIndexes),
       completedAt: DateTime.now(),
     );
     scoped.resultsByDate[quest.questDate] = result;

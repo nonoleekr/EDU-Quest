@@ -59,9 +59,10 @@ abstract class LiveRoomRepository {
     required int? selectedIndex,
   });
 
-  Future<LiveRoomState> claimHost({
+  Future<LiveRoomState> transferHost({
     required String roomId,
-    required String userId,
+    required String currentHostUserId,
+    required String newHostUserId,
   });
 
   /// Optional local-only helper to add an AI bot player for solo playtesting.
@@ -376,17 +377,24 @@ class LocalLiveRoomRepository extends LiveRoomRepository {
   }
 
   @override
-  Future<LiveRoomState> claimHost({
+  Future<LiveRoomState> transferHost({
     required String roomId,
-    required String userId,
+    required String currentHostUserId,
+    required String newHostUserId,
   }) async {
     final room = _requireRoom(roomId);
-    if (!room.players.containsKey(userId) || room.status == LiveRoomStatus.closed) {
-      throw StateError('Cannot claim host in this room.');
+    if (room.status == LiveRoomStatus.closed) {
+      throw StateError('Room is closed.');
     }
-    room.hostId = userId;
+    if (room.hostId != currentHostUserId) {
+      throw StateError('Only the current host can transfer host permissions.');
+    }
+    if (!room.players.containsKey(newHostUserId)) {
+      throw StateError('Selected player is not in this room.');
+    }
+    room.hostId = newHostUserId;
     room.updates.add(null);
-    return _snapshot(room, userId);
+    return _snapshot(room, currentHostUserId);
   }
 
   @override
@@ -584,12 +592,39 @@ class SupabaseLiveRoomRepository extends LiveRoomRepository {
 
   final SupabaseClient _client;
   final Map<String, RealtimeChannel> _channels = {};
+  final Map<String, Set<void Function()>> _roomSyncCallbacks = {};
   final Map<String, StreamController<LiveEmoteEvent>> _emoteControllers = {};
 
   RealtimeChannel _ensureChannel(String roomId) {
     return _channels.putIfAbsent(roomId, () {
       final channel = _client.channel('live_room:$roomId');
-      channel.subscribe();
+      channel
+          .onBroadcast(
+            event: 'room_sync',
+            callback: (_) {
+              final callbacks = _roomSyncCallbacks[roomId];
+              if (callbacks == null) return;
+              for (final cb in List<void Function()>.from(callbacks)) {
+                cb();
+              }
+            },
+          )
+          .onBroadcast(
+            event: 'emote',
+            callback: (payload) {
+              final emoteCtrl = _emoteControllers[roomId];
+              if (emoteCtrl != null && !emoteCtrl.isClosed) {
+                emoteCtrl.add(
+                  LiveEmoteEvent(
+                    senderName: (payload['sender'] as String?) ?? 'Player',
+                    label: (payload['label'] as String?) ?? 'GG!',
+                    timestamp: DateTime.now(),
+                  ),
+                );
+              }
+            },
+          )
+          .subscribe();
       return channel;
     });
   }
@@ -714,13 +749,17 @@ class SupabaseLiveRoomRepository extends LiveRoomRepository {
   }
 
   @override
-  Future<LiveRoomState> claimHost({
+  Future<LiveRoomState> transferHost({
     required String roomId,
-    required String userId,
+    required String currentHostUserId,
+    required String newHostUserId,
   }) async {
     final raw = await _client.rpc(
-      'claim_live_host',
-      params: {'p_room_id': roomId},
+      'transfer_live_host',
+      params: {
+        'p_room_id': roomId,
+        'p_new_host_id': newHostUserId,
+      },
     );
     final state = LiveRoomState.fromJson(Map<String, dynamic>.from(raw as Map));
     await _broadcastSync(roomId);
@@ -734,7 +773,6 @@ class SupabaseLiveRoomRepository extends LiveRoomRepository {
   }) {
     late final StreamController<LiveRoomState> controller;
     Timer? fallbackPoll;
-    RealtimeChannel? channel;
 
     Future<void> refresh() async {
       if (controller.isClosed) return;
@@ -746,38 +784,28 @@ class SupabaseLiveRoomRepository extends LiveRoomRepository {
       }
     }
 
+    void onSync() {
+      unawaited(refresh());
+    }
+
     controller = StreamController<LiveRoomState>(
       onListen: () {
-        channel = _client.channel('live_room:$roomId');
-        channel!
-            .onBroadcast(
-              event: 'room_sync',
-              callback: (_) => refresh(),
-            )
-            .onBroadcast(
-              event: 'emote',
-              callback: (payload) {
-                final emoteCtrl = _emoteControllers[roomId];
-                if (emoteCtrl != null && !emoteCtrl.isClosed) {
-                  emoteCtrl.add(
-                    LiveEmoteEvent(
-                      senderName: (payload['sender'] as String?) ?? 'Player',
-                      label: (payload['label'] as String?) ?? 'GG!',
-                      timestamp: DateTime.now(),
-                    ),
-                  );
-                }
-              },
-            )
-            .subscribe();
+        _roomSyncCallbacks.putIfAbsent(roomId, () => <void Function()>{}).add(onSync);
+        _ensureChannel(roomId);
 
         // Low-frequency fallback heartbeat ensures reconnect consistency.
         fallbackPoll = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
       },
       onCancel: () {
         fallbackPoll?.cancel();
-        if (channel != null) {
-          _client.removeChannel(channel!);
+        final callbacks = _roomSyncCallbacks[roomId];
+        callbacks?.remove(onSync);
+        if (callbacks == null || callbacks.isEmpty) {
+          _roomSyncCallbacks.remove(roomId);
+          final channel = _channels.remove(roomId);
+          if (channel != null) {
+            _client.removeChannel(channel);
+          }
         }
       },
     );
@@ -798,10 +826,26 @@ class SupabaseLiveRoomRepository extends LiveRoomRepository {
     required String senderName,
     required String label,
   }) async {
-    final channel = _ensureChannel(roomId);
-    await channel.sendBroadcastMessage(
-      event: 'emote',
-      payload: {'sender': senderName, 'label': label},
-    );
+    // Emit immediately for the sender (Supabase Broadcast defaults to self:false,
+    // so peers receive it via Realtime while the clicker sees instant feedback).
+    final emoteCtrl = _emoteControllers[roomId];
+    if (emoteCtrl != null && !emoteCtrl.isClosed) {
+      emoteCtrl.add(
+        LiveEmoteEvent(
+          senderName: senderName,
+          label: label,
+          timestamp: DateTime.now(),
+        ),
+      );
+    }
+    try {
+      final channel = _ensureChannel(roomId);
+      await channel.sendBroadcastMessage(
+        event: 'emote',
+        payload: {'sender': senderName, 'label': label},
+      );
+    } catch (_) {
+      // Non-fatal: local burst already fired for sender.
+    }
   }
 }
