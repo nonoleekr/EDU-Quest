@@ -652,17 +652,52 @@ class SupabaseQuizRepository implements QuizRepository {
     }).toList();
   }
 
+  /// Parses a privacy-safe row from `get_global_leaderboard` (which omits
+  /// user UUIDs, emails, roles, and activity timestamps) into an [AppUser].
+  static AppUser leaderboardRowToAppUser(
+    Map<String, dynamic> map,
+    int fallbackRank,
+  ) {
+    final rank = (map['rank'] as num?)?.toInt() ?? fallbackRank;
+    return AppUser(
+      id: (map['id'] as String?) ?? 'leaderboard-$rank',
+      email: '',
+      displayName: (map['display_name'] as String?) ?? 'Learner',
+      role: UserRole.student,
+      xp: (map['xp'] as num?)?.toInt() ?? 0,
+      streak: (map['streak'] as num?)?.toInt() ?? 0,
+      highScorePercent: (map['high_score_percent'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
   @override
   Future<List<AppUser>> getGlobalLeaderboard() async {
-    final rows = await _client
-        .from('profiles')
-        .select()
-        .eq('role', 'student')
-        .order('xp', ascending: false)
-        .limit(25);
+    try {
+      final rows = await _client.rpc(
+        'get_global_leaderboard',
+        params: {'p_limit': 25},
+      );
+      final list = rows as List? ?? const [];
+      return [
+        for (var i = 0; i < list.length; i++)
+          leaderboardRowToAppUser(
+            Map<String, dynamic>.from(list[i] as Map),
+            i + 1,
+          ),
+      ];
+    } on PostgrestException catch (e) {
+      // Fallback only before migration 010 installs `get_global_leaderboard`.
+      if (e.code != '42883' && e.code != 'PGRST202') rethrow;
+      final rows = await _client
+          .from('profiles')
+          .select('id, display_name, role, xp, streak, high_score_percent')
+          .eq('role', 'student')
+          .order('xp', ascending: false)
+          .limit(25);
 
-    return (rows as List)
-        .map((raw) => AppUser.fromJson(Map<String, dynamic>.from(raw as Map)))
-        .toList();
+      return (rows as List)
+          .map((raw) => AppUser.fromJson(Map<String, dynamic>.from(raw as Map)))
+          .toList();
+    }
   }
 }

@@ -42,6 +42,23 @@ export interface GeminiCallResult {
   errorText?: string;
 }
 
+export interface AuthUserLike {
+  id?: string | null;
+  is_anonymous?: boolean | null;
+}
+
+/**
+ * Returns the verified user ID only for non-anonymous registered accounts.
+ * Rejects temporary anonymous Game Night guest sessions so they cannot
+ * consume Free Plan AI quota or invoke the server-side Gemini API key.
+ */
+export function resolveRegisteredUserId(
+  user: AuthUserLike | null | undefined,
+): string | null {
+  if (!user || !user.id || user.is_anonymous === true) return null;
+  return user.id;
+}
+
 export interface EdgeFunctionDeps {
   verifyUser: (jwt: string) => Promise<string | null>;
   consumeQuota: (

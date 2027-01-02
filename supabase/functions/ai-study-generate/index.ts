@@ -10,6 +10,7 @@ import {
   type GeminiCallResult,
   handleGenerateRequest,
   type QuotaReservation,
+  resolveRegisteredUserId,
 } from "./logic.ts";
 
 const GEMINI_TIMEOUT_MS = 25_000;
@@ -27,8 +28,8 @@ Deno.serve(async (request: Request) => {
   const deps: EdgeFunctionDeps = {
     async verifyUser(jwt: string): Promise<string | null> {
       const { data, error } = await supabaseAdmin.auth.getUser(jwt);
-      if (error || !data?.user?.id) return null;
-      return data.user.id;
+      if (error) return null;
+      return resolveRegisteredUserId(data?.user);
     },
 
     async consumeQuota(userId, inputChars, actionType): Promise<QuotaReservation> {
