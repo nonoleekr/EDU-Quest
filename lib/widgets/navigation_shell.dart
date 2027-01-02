@@ -400,14 +400,25 @@ class _NavItemButton extends ConsumerWidget {
 
 /// Student navigation shell (Home / Join Quiz, Quiz, AI Study Forge, Rankings, Profile).
 class MainNavigationShell extends ConsumerStatefulWidget {
-  const MainNavigationShell({super.key});
+  const MainNavigationShell({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   ConsumerState<MainNavigationShell> createState() => _MainNavigationShellState();
 }
 
 class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
-  int _currentTabIndex = 0;
+  late int _currentTabIndex = widget.initialTabIndex;
+
+  @override
+  void didUpdateWidget(covariant MainNavigationShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTabIndex != oldWidget.initialTabIndex &&
+        widget.initialTabIndex != _currentTabIndex) {
+      _currentTabIndex = widget.initialTabIndex;
+    }
+  }
 
   Future<bool> _confirmLeaveActiveQuizIfNeeded() async {
     if (_currentTabIndex != 1 || !ref.read(quizInProgressProvider)) {
@@ -511,6 +522,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
         onStartQuiz: () => setState(() => _currentTabIndex = 1),
       ),
       QuizView(
+        showCategoryPicker: true,
         onExitToHome: () => setState(() => _currentTabIndex = 0),
       ),
       const LeaderboardView(),

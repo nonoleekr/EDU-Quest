@@ -82,6 +82,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     ref.read(activeStudentQuizProvider.notifier).state = null;
     ref.read(activeCustomPracticeProvider.notifier).state = null;
     ref.read(selectedCategoryProvider.notifier).state = category;
+    ref.read(autoStartSoloQuizProvider.notifier).state = true;
     widget.onStartQuiz();
   }
 

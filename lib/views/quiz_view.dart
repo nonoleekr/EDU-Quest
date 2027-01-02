@@ -31,6 +31,7 @@ import '../widgets/pixel/pixel_panel.dart';
 import '../widgets/pixel/pixel_progress_bar.dart';
 import '../widgets/pixel/pixel_responsive.dart';
 import '../widgets/pixel/pixel_sprites.dart';
+import '../widgets/pixel/pixel_text_field.dart';
 import 'ai/study_guide_viewer_view.dart';
 
 /// --- VIEW 2: RPG BATTLE QUIZ MODULE ---
@@ -38,9 +39,18 @@ import 'ai/study_guide_viewer_view.dart';
 /// navigation, neutral selection state, and server/RPC grading) as well as
 /// Offline Solo Practice quizzes from the Hive question bank.
 class QuizView extends ConsumerStatefulWidget {
-  const QuizView({super.key, this.onExitToHome});
+  const QuizView({
+    super.key,
+    this.onExitToHome,
+    this.showCategoryPicker = false,
+  });
 
   final VoidCallback? onExitToHome;
+
+  /// When `true` (used by the Student navigation shell), opening the Quiz tab
+  /// without an active teacher quiz, custom practice deck, or explicit Start
+  /// Quiz action displays a category picker instead of auto-starting a timer.
+  final bool showCategoryPicker;
 
   @override
   ConsumerState<QuizView> createState() => _QuizViewState();
@@ -53,6 +63,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
   List<int?> _selectedIndexes = const [];
   int _currentQuestionIndex = 0;
   bool _isAnswered = false;
+  bool _awaitingCategoryPick = false;
   bool _awaitingBriefingStart = false;
   bool _quizFinished = false;
   bool _submitting = false;
@@ -61,6 +72,10 @@ class _QuizViewState extends ConsumerState<QuizView> {
   int _xpEarned = 0;
   bool _isGraded = true;
   String? _submitError;
+
+  final _pickerJoinCodeController = TextEditingController();
+  bool _pickerJoining = false;
+  String? _pickerJoinError;
 
   /// One per run of an assigned quiz, so "Send Again" is not a second attempt.
   String _submissionId = '';
@@ -80,6 +95,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
   @override
   void dispose() {
     _timer?.cancel();
+    _pickerJoinCodeController.dispose();
     BrowserLeaveGuard.setEnabled(false);
     super.dispose();
   }
@@ -125,7 +141,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
     return String.fromCharCode(65 + displayIdx);
   }
 
-  void _startNewSession() {
+  void _startNewSession({bool forceStartSolo = false, String? overrideCategory}) {
     final assigned = ref.read(activeStudentQuizProvider);
     _timer?.cancel();
     final attemptSeed = const Uuid().v4();
@@ -140,6 +156,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _selectedIndexes = List<int?>.filled(assigned.questions.length, null);
         _currentQuestionIndex = 0;
         _isAnswered = false;
+        _awaitingCategoryPick = false;
         _awaitingBriefingStart = true;
         _quizFinished = false;
         _submitting = false;
@@ -162,6 +179,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
           _selectedIndexes = List<int?>.filled(customPractice.questions.length, null);
           _currentQuestionIndex = 0;
           _isAnswered = false;
+          _awaitingCategoryPick = false;
           _awaitingBriefingStart = false;
           _quizFinished = false;
           _submitting = false;
@@ -177,16 +195,46 @@ class _QuizViewState extends ConsumerState<QuizView> {
         return;
       }
 
+      final pendingCategory = ref.read(selectedCategoryProvider);
+      final shouldAutoStart = forceStartSolo ||
+          overrideCategory != null ||
+          pendingCategory != null ||
+          ref.read(autoStartSoloQuizProvider);
+
+      if (!shouldAutoStart && widget.showCategoryPicker) {
+        setState(() {
+          _assignedBundle = null;
+          _questions = const [];
+          _optionOrders = const [];
+          _selectedIndexes = const [];
+          _currentQuestionIndex = 0;
+          _isAnswered = false;
+          _awaitingCategoryPick = true;
+          _awaitingBriefingStart = false;
+          _quizFinished = false;
+          _submitting = false;
+          _result = null;
+          _reviews = const [];
+          _xpEarned = 0;
+          _isGraded = true;
+          _submitError = null;
+          _secondsRemaining = QuizSessionService.timeLimitSeconds;
+        });
+        _setQuizInProgress(false);
+        return;
+      }
+
       final bank = ref.read(questionRepositoryProvider).getAll();
-      final category = ref.read(selectedCategoryProvider);
-      final session = QuizSessionService().buildSession(bank, category: category);
-      if (category != null) {
+      final category = overrideCategory ?? pendingCategory;
+      if (pendingCategory != null || ref.read(autoStartSoloQuizProvider)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             ref.read(selectedCategoryProvider.notifier).state = null;
+            ref.read(autoStartSoloQuizProvider.notifier).state = false;
           }
         });
       }
+      final session = QuizSessionService().buildSession(bank, category: category);
       setState(() {
         _assignedBundle = null;
         _sessionCategory = category ?? 'Mixed';
@@ -195,6 +243,7 @@ class _QuizViewState extends ConsumerState<QuizView> {
         _selectedIndexes = List<int?>.filled(session.length, null);
         _currentQuestionIndex = 0;
         _isAnswered = false;
+        _awaitingCategoryPick = false;
         _awaitingBriefingStart = false;
         _quizFinished = false;
         _submitting = false;
@@ -209,6 +258,53 @@ class _QuizViewState extends ConsumerState<QuizView> {
       if (session.isNotEmpty) {
         _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
       }
+    }
+  }
+
+  void _openCategoryPicker() {
+    _timer?.cancel();
+    BrowserLeaveGuard.setEnabled(false);
+    ref.read(quizInProgressProvider.notifier).state = false;
+    ref.read(activeStudentQuizProvider.notifier).state = null;
+    ref.read(activeCustomPracticeProvider.notifier).state = null;
+    ref.read(selectedCategoryProvider.notifier).state = null;
+    ref.read(autoStartSoloQuizProvider.notifier).state = false;
+    _startNewSession();
+  }
+
+  Future<void> _joinByCodeFromPicker() async {
+    final code = _pickerJoinCodeController.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() => _pickerJoinError = 'Enter a join code (e.g. EDU101).');
+      return;
+    }
+
+    setState(() {
+      _pickerJoining = true;
+      _pickerJoinError = null;
+    });
+
+    try {
+      final bundle = await ref.read(quizRepositoryProvider).joinQuizByCode(code);
+      if (!mounted) return;
+      if (bundle == null) {
+        setState(() => _pickerJoinError = 'No published quiz found for code "$code".');
+        return;
+      }
+      if (bundle.questions.isEmpty) {
+        setState(() => _pickerJoinError = 'This quiz has no questions yet.');
+        return;
+      }
+      ref.read(activeCustomPracticeProvider.notifier).state = null;
+      ref.read(activeStudentQuizProvider.notifier).state = bundle;
+      _pickerJoinCodeController.clear();
+      _startNewSession();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _pickerJoinError = 'Failed to join quiz: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _pickerJoining = false);
     }
   }
 
@@ -523,6 +619,9 @@ class _QuizViewState extends ConsumerState<QuizView> {
     if (_quizFinished && _result != null) {
       return _buildResultsView(_result!);
     }
+    if (_awaitingCategoryPick) {
+      return _buildCategoryPickerView();
+    }
     if (_questions.isEmpty) {
       return PixelStateBanner(
         icon: const PixelSpriteIcon(PixelSprite.scroll, size: 48),
@@ -537,6 +636,260 @@ class _QuizViewState extends ConsumerState<QuizView> {
       return _buildBriefingView(_assignedBundle!);
     }
     return _buildQuestionView();
+  }
+
+  Widget _buildCategoryPickerView() {
+    final tokens = context.pixel;
+    final questionRepo = ref.watch(questionRepositoryProvider);
+    final categories = questionRepo.getCategories();
+    final totalQuestions = questionRepo.getAll().length;
+
+    return PixelResponsiveContainer(
+      key: const Key('quiz_category_picker'),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 780;
+          final cols = pixelGridColumns(constraints.maxWidth);
+          const gutter = 16.0;
+          final tileWidth = (constraints.maxWidth - gutter * (cols - 1)) / cols;
+
+          final mixedCard = PixelPanel(
+            color: tokens.surface,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceAlt,
+                        border: Border.all(color: tokens.border, width: 2),
+                      ),
+                      child: const PixelSpriteIcon(PixelSprite.pencilSword, size: 32),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Choose Your Quiz',
+                            style: PixelTheme.displayStyle(18, color: tokens.primary),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Pick a topic below or launch a mixed 10-question timed run.',
+                            style: PixelTheme.bodyStyle(13, color: tokens.mutedInk),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PixelButton(
+                      key: const Key('quiz_picker_mixed_button'),
+                      label: 'Mixed · All Topics',
+                      icon: const PixelSpriteIcon(PixelSprite.pencilSword, size: 18),
+                      expand: !isWide,
+                      onPressed: totalQuestions == 0
+                          ? null
+                          : () => _startNewSession(forceStartSolo: true),
+                    ),
+                    PixelBadge(
+                      compact: true,
+                      color: tokens.surfaceAlt,
+                      textColor: tokens.ink,
+                      leading: const PixelSpriteIcon(PixelSprite.hourglass, size: 14),
+                      label: '10 Qs · 2 min',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+
+          final joinCodeCard = PixelPanel(
+            color: tokens.surfaceAlt,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const PixelSpriteIcon(PixelSprite.key, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Have a Teacher Code?',
+                        style: PixelTheme.displayStyle(14, color: tokens.ink),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Enter a 6-character class code to open the quiz briefing.',
+                  style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: PixelTextField(
+                        key: const Key('quiz_picker_join_code_field'),
+                        controller: _pickerJoinCodeController,
+                        textCapitalization: TextCapitalization.characters,
+                        hintText: 'Code (e.g. EDU101)',
+                        isDense: true,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        onChanged: (_) {
+                          if (_pickerJoinError != null) {
+                            setState(() => _pickerJoinError = null);
+                          }
+                        },
+                        onSubmitted: (_) => _joinByCodeFromPicker(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    PixelButton(
+                      key: const Key('quiz_picker_join_button'),
+                      label: 'Join',
+                      variant: PixelButtonVariant.gold,
+                      isLoading: _pickerJoining,
+                      onPressed: _pickerJoining ? null : _joinByCodeFromPicker,
+                    ),
+                  ],
+                ),
+                if (_pickerJoinError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _pickerJoinError!,
+                    style: PixelTheme.bodyStyle(
+                      12,
+                      color: tokens.danger,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isWide)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 7, child: mixedCard),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 5, child: joinCodeCard),
+                    ],
+                  ),
+                )
+              else ...[
+                mixedCard,
+                const SizedBox(height: 12),
+                joinCodeCard,
+              ],
+              const SizedBox(height: 24),
+              Text(
+                'Practice by Category',
+                style: PixelTheme.displayStyle(16, color: tokens.ink),
+              ),
+              const SizedBox(height: 12),
+              if (categories.isEmpty)
+                PixelStateBanner(
+                  icon: const PixelSpriteIcon(PixelSprite.scroll, size: 40),
+                  title: 'No Solo Quests Yet',
+                  message: 'No questions loaded in the local practice bank.',
+                )
+              else
+                Wrap(
+                  spacing: gutter,
+                  runSpacing: gutter,
+                  children: [
+                    for (final category in categories)
+                      SizedBox(
+                        width: cols == 1 ? constraints.maxWidth : tileWidth,
+                        child: PixelPanel(
+                          key: Key('quiz_picker_category_$category'),
+                          onTap: () => _startNewSession(
+                            forceStartSolo: true,
+                            overrideCategory: category,
+                          ),
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceAlt,
+                                  border: Border.all(color: tokens.border, width: 2),
+                                ),
+                                child: PixelSpriteIcon(_spriteForCategory(category), size: 28),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      category,
+                                      style: PixelTheme.displayStyle(13, color: tokens.ink),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      questionCountLabel(
+                                        questionRepo.getByCategory(category).length,
+                                      ),
+                                      style: PixelTheme.bodyStyle(12, color: tokens.mutedInk),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right, color: tokens.ink),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  PixelSprite _spriteForCategory(String category) {
+    switch (category) {
+      case 'Technology':
+        return PixelSprite.device;
+      case 'Computing Basics':
+        return PixelSprite.chip;
+      case 'Science':
+        return PixelSprite.flask;
+      case 'Mathematics':
+        return PixelSprite.abacus;
+      case 'General Knowledge':
+        return PixelSprite.globe;
+      default:
+        return PixelSprite.scroll;
+    }
   }
 
   Widget _buildBriefingView(StudentQuizBundle bundle) {
@@ -758,8 +1111,21 @@ class _QuizViewState extends ConsumerState<QuizView> {
                     PixelButton(
                       label: _assignedBundle == null ? 'Try Again' : 'Practice Again',
                       icon: const PixelSpriteIcon(PixelSprite.scroll, size: 18),
-                      onPressed: _startNewSession,
+                      onPressed: () => _startNewSession(
+                        forceStartSolo: true,
+                        overrideCategory:
+                            _assignedBundle == null && _sessionCategory != 'Mixed'
+                                ? _sessionCategory
+                                : null,
+                      ),
                     ),
+                    if (_assignedBundle == null && widget.showCategoryPicker)
+                      PixelButton(
+                        key: const Key('results_choose_category_button'),
+                        label: 'Choose Category',
+                        variant: PixelButtonVariant.secondary,
+                        onPressed: _openCategoryPicker,
+                      ),
                     if (widget.onExitToHome != null)
                       PixelButton(
                         label: 'Back to Home',

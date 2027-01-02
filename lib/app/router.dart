@@ -7,12 +7,15 @@ import '../models/live_room.dart';
 import '../models/quiz.dart';
 import '../models/study_guide.dart';
 import '../providers/auth_provider.dart';
+import '../services/pending_join_storage.dart';
+import '../utils/invite_link.dart';
 import '../views/ai/ai_study_forge_view.dart';
 import '../views/ai/study_guide_viewer_view.dart';
 import '../views/auth/auth_view.dart';
 import '../views/daily/daily_quest_view.dart';
 import '../views/game_night/game_night_hub_view.dart';
 import '../views/game_night/live_room_view.dart';
+import '../views/join_quiz_view.dart';
 import '../views/teacher/question_manager_view.dart';
 import '../views/teacher/quiz_analytics_view.dart';
 import '../views/teacher/quiz_editor_view.dart';
@@ -161,6 +164,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onAuthPage = loc == '/auth';
       final onPublicGameRoute = loc == '/daily' || loc == '/game-night';
       final isRoomRoute = loc.startsWith('/game-night/room/');
+      final isJoinRoute = loc.startsWith('/join/');
 
       // If in-memory page arguments are missing (e.g. after a hard browser refresh),
       // redirect to the appropriate home page instead of showing an error screen.
@@ -183,12 +187,31 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (onPublicGameRoute || isRoomRoute) return null;
 
       if (userId == null || role == null) {
+        if (isJoinRoute) {
+          final code = normalizeJoinCode(state.pathParameters['code'] ?? '');
+          if (code.isNotEmpty) {
+            PendingJoinStorage.write(code);
+            return '/auth?join=$code';
+          }
+          return '/auth';
+        }
         return onAuthPage ? null : '/auth';
       }
 
       final isTeacher = role == UserRole.teacher;
       final targetHome = isTeacher ? '/teacher' : '/student';
-      if (onAuthPage) return targetHome;
+      if (onAuthPage) {
+        final rawPending = state.uri.queryParameters['join'] ?? PendingJoinStorage.read();
+        final pendingCode = rawPending == null ? '' : normalizeJoinCode(rawPending);
+        if (pendingCode.isNotEmpty && !isTeacher) {
+          return '/join/$pendingCode';
+        }
+        if (isTeacher && pendingCode.isNotEmpty) {
+          PendingJoinStorage.write(null);
+        }
+        return targetHome;
+      }
+      if (isJoinRoute) return null;
       if (isTeacher && loc == '/student') return '/teacher';
       if (!isTeacher && (loc == '/teacher' || loc.startsWith('/teacher/'))) {
         return '/student';
@@ -198,7 +221,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/auth',
-        builder: (context, state) => const AuthView(),
+        builder: (context, state) {
+          final rawJoin = state.uri.queryParameters['join'] ?? PendingJoinStorage.read();
+          final joinCode = rawJoin == null ? '' : normalizeJoinCode(rawJoin);
+          return AuthView(pendingJoinCode: joinCode.isEmpty ? null : joinCode);
+        },
+      ),
+      GoRoute(
+        path: '/join/:code',
+        builder: (context, state) => JoinQuizView(
+          code: state.pathParameters['code'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/daily',
@@ -238,7 +271,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/student',
-        builder: (context, state) => const MainNavigationShell(),
+        builder: (context, state) => MainNavigationShell(
+          initialTabIndex: state.uri.queryParameters['tab'] == 'quiz' ? 1 : 0,
+        ),
       ),
       GoRoute(
         path: '/ai-forge',

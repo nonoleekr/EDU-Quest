@@ -10,6 +10,7 @@ import '../../providers/repository_providers.dart';
 import '../../services/question_transfer_service.dart';
 import '../../services/quiz_authoring_service.dart';
 import '../../theme/pixel_theme.dart';
+import '../../utils/invite_link.dart';
 import '../../widgets/pixel/pixel_button.dart';
 import '../../widgets/pixel/pixel_panel.dart';
 import '../../widgets/pixel/pixel_responsive.dart';
@@ -83,6 +84,20 @@ class _QuestionManagerViewState extends ConsumerState<QuestionManagerView> {
       appBar: AppBar(
         title: Text('Questions · ${widget.quiz.title}'),
         actions: [
+          if (_quiz.isPublished)
+            IconButton(
+              key: const Key('question_manager_copy_link_button'),
+              tooltip: 'Copy Invite Link',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: const Icon(Icons.link),
+              onPressed: () {
+                final url = buildQuizInviteLink(_quiz.joinCode);
+                Clipboard.setData(ClipboardData(text: url));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Invite link copied! (${_quiz.joinCode})')),
+                );
+              },
+            ),
           IconButton(
             key: const Key('question_manager_ai_forge_button'),
             tooltip: 'AI Study Forge',
