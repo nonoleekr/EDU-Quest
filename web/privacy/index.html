@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — EduQuest</title>
+  <meta name="description" content="Privacy Policy for EduQuest, a gamified classroom quiz and study platform.">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <style>
+    :root {
+      --canvas: #F6F1DF;
+      --surface: #FFFDF5;
+      --surface-alt: #EDE6CE;
+      --ink: #1E1B2E;
+      --muted: #5A5570;
+      --primary: #3B4CCA;
+      --gold: #F2B705;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.65;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+    }
+    .brand img {
+      width: 32px;
+      height: 32px;
+      image-rendering: pixelated;
+    }
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.875rem;
+      border: 2px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+    main {
+      background: var(--surface);
+      border: 3px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 28px 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.75rem;
+      color: var(--primary);
+    }
+    .meta {
+      margin: 0 0 22px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    h2 {
+      margin: 26px 0 8px;
+      font-size: 1.15rem;
+      padding-bottom: 4px;
+      border-bottom: 2px solid var(--surface-alt);
+    }
+    p, li { font-size: 0.975rem; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .callout {
+      background: var(--surface-alt);
+      border: 2px solid var(--ink);
+      padding: 14px 16px;
+      margin: 18px 0;
+    }
+    a { color: var(--primary); font-weight: 600; }
+    footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="/">
+        <img src="/favicon.png" alt="EduQuest Shield">
+        <span>EDUQUEST</span>
+      </a>
+      <nav class="nav-links">
+        <a class="btn" href="/terms">Terms of Service</a>
+        <a class="btn btn-primary" href="/">Back to App</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Privacy Policy</h1>
+      <p class="meta">Effective date: January 2, 2027 &middot; Applies to <a href="https://eduquest-quiz-2026.web.app">eduquest-quiz-2026.web.app</a></p>
+
+      <div class="callout">
+        <strong>Short version:</strong> EduQuest collects only the minimum account and quiz progress data needed to run classroom quizzes, Daily Quests, Game Night lobbies, and AI Study Forge. We do not sell your data, run third-party ad trackers, or read your Google Drive, Gmail, or Calendar.
+      </div>
+
+      <h2>1. Information We Collect</h2>
+      <ul>
+        <li><strong>Account Information:</strong> When you create an account with email/password or Google Sign-In, we store your email address, display name (or nickname), and selected role (Student or Teacher).</li>
+        <li><strong>Google Sign-In Data:</strong> If you choose <em>Continue with Google</em>, EduQuest requests only your basic Google profile (name and email address) via OAuth 2.0 to create or sign into your EduQuest account. We do not request access to any other Google services.</li>
+        <li><strong>Learning &amp; Gameplay Progress:</strong> Quizzes created by teachers, quiz attempt scores, XP, streaks, Daily Quest results, Study Tomes, and temporary nickname/avatar selections in Game Night rooms.</li>
+        <li><strong>Anonymous Guest Sessions:</strong> Joining a Game Night lobby without an account uses a temporary anonymous session ID so your scores stay synced during the match.</li>
+        <li><strong>Local Device Storage:</strong> Theme preferences (Daylight Scroll / Dungeon Night), sound settings, offline practice progress, and optional personal Gemini API keys (BYOK) are stored locally in your browser/device storage.</li>
+      </ul>
+
+      <h2>2. How We Use Your Information</h2>
+      <ul>
+        <li>Authenticate your account and keep your quizzes, XP, badges, and streaks synced across sessions.</li>
+        <li>Allow teachers to create, publish, and review classroom quiz results using join codes or invite links.</li>
+        <li>Run real-time Game Night multiplayer rooms and Daily Quest scoring.</li>
+        <li>Generate flashcards and study quizzes when you explicitly submit notes or topics in AI Study Forge.</li>
+      </ul>
+
+      <h2>3. Third-Party Services</h2>
+      <p>EduQuest uses trusted infrastructure providers to operate the service:</p>
+      <ul>
+        <li><strong>Supabase:</strong> Authentication, PostgreSQL database, real-time Game Night lobbies, and Edge Functions.</li>
+        <li><strong>Firebase Hosting (Google Cloud):</strong> Static web application hosting and content delivery.</li>
+        <li><strong>Google OAuth 2.0:</strong> Optional sign-in using your Google account.</li>
+        <li><strong>Google Gemini API:</strong> Only invoked when you explicitly request AI generation in AI Study Forge or AI Game Night decks. If you configure your own Gemini API key, requests are sent directly from your client to Google's Gemini API using your key.</li>
+      </ul>
+
+      <h2>4. Data Sharing &amp; Visibility</h2>
+      <p>We do not sell, rent, or trade personal information to third parties. Within EduQuest:</p>
+      <ul>
+        <li>Teachers can see attempt scores and display names for quizzes they publish.</li>
+        <li>Display names, XP, and streaks may appear on in-app leaderboards and Game Night lobbies; you are welcome to use a nickname rather than your full legal name.</li>
+      </ul>
+
+      <h2>5. Data Retention &amp; Deletion</h2>
+      <p>Account and quiz data are retained while your account remains active. You can clear local browser data at any time from your browser settings. To request permanent deletion of your cloud account and associated records, open a request on our <a href="https://github.com/nonoleekr/EDU-Quest/issues" target="_blank" rel="noopener noreferrer">GitHub Issues page</a> (mention your display name or account email privately if needed, or ask the project maintainer directly).</p>
+
+      <h2>6. Children &amp; Classroom Use</h2>
+      <p>Teachers and school administrators using EduQuest with students are responsible for ensuring appropriate consent under applicable local regulations and may advise students to use non-identifying nicknames.</p>
+
+      <h2>7. Changes to This Policy</h2>
+      <p>We may update this Privacy Policy as EduQuest adds new features. Updates will be posted on this page with an updated effective date.</p>
+
+      <h2>8. Contact</h2>
+      <p>Questions about privacy or data deletion? Reach out via the <a href="https://github.com/nonoleekr/EDU-Quest/issues" target="_blank" rel="noopener noreferrer">EduQuest GitHub repository</a>.</p>
+    </main>
+
+    <footer>
+      &copy; 2027 EduQuest &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/terms">Terms of Service</a>
+    </footer>
+  </div>
+</body>
+</html>
